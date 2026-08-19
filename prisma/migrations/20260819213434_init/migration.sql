@@ -1,5 +1,5 @@
 -- CreateEnum
-CREATE TYPE "ImportDataType" AS ENUM ('trackman_csv');
+CREATE TYPE "ImportDataType" AS ENUM ('pitch_rates', 'exit_data', 'bat_tracking', 'pitch_events');
 
 -- CreateEnum
 CREATE TYPE "ImportStatus" AS ENUM ('processed', 'processed_with_warnings', 'failed');
@@ -9,14 +9,13 @@ CREATE TABLE "players" (
     "id" TEXT NOT NULL,
     "first_name" TEXT NOT NULL,
     "last_name" TEXT NOT NULL,
-    "jersey_number" INTEGER,
+    "jersey_number" INTEGER NOT NULL,
     "class_year" TEXT,
     "position" TEXT,
     "login_identifier" TEXT NOT NULL,
     "password_hash" TEXT NOT NULL,
     "active" BOOLEAN NOT NULL DEFAULT true,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "trackman_id" TEXT,
 
     CONSTRAINT "players_pkey" PRIMARY KEY ("id")
 );
@@ -133,10 +132,7 @@ CREATE TABLE "pitch_events" (
     "plate_x" DOUBLE PRECISION NOT NULL,
     "plate_z" DOUBLE PRECISION NOT NULL,
     "pitch_type" TEXT,
-    "pitch_call" TEXT,
-    "play_result" TEXT,
     "exit_velocity" DOUBLE PRECISION,
-    "launch_angle" DOUBLE PRECISION,
     "is_swing" BOOLEAN NOT NULL DEFAULT false,
     "is_miss" BOOLEAN NOT NULL DEFAULT false,
     "is_chase" BOOLEAN NOT NULL DEFAULT false,
@@ -169,9 +165,6 @@ CREATE TABLE "maven_profile" (
 
 -- CreateIndex
 CREATE UNIQUE INDEX "players_login_identifier_key" ON "players"("login_identifier");
-
--- CreateIndex
-CREATE UNIQUE INDEX "players_trackman_id_key" ON "players"("trackman_id");
 
 -- CreateIndex
 CREATE INDEX "fall_stat_entries_player_id_idx" ON "fall_stat_entries"("player_id");

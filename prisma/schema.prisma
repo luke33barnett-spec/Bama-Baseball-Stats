@@ -1,0 +1,219 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ImportDataType {
+  pitch_rates
+  exit_data
+  bat_tracking
+  pitch_events
+}
+
+enum ImportStatus {
+  processed
+  processed_with_warnings
+  failed
+}
+
+model Player {
+  id              String   @id @default(cuid())
+  firstName       String   @map("first_name")
+  lastName        String   @map("last_name")
+  jerseyNumber    Int      @map("jersey_number")
+  classYear       String?  @map("class_year")
+  position        String?
+  loginIdentifier String   @unique @map("login_identifier")
+  passwordHash    String   @map("password_hash")
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  fallStatEntries       FallStatEntry[]
+  pitchRates            HitterPitchRate[]
+  exitData              HitterExitData[]
+  batTracking           HitterBatTracking[]
+  pitchEvents           PitchEvent[]
+  motorPreferences      MotorPreferencesProfile?
+  mavenProfile          MavenProfile?
+
+  @@map("players")
+}
+
+model FallStatEntry {
+  id              String   @id @default(cuid())
+  playerId        String   @map("player_id")
+  player          Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  scrimmageLabel  String   @map("scrimmage_label")
+  gameDate        DateTime @map("game_date")
+  enteredBy       String?  @map("entered_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // traditional counting stats
+  pa       Int @default(0)
+  ab       Int @default(0)
+  r        Int @default(0)
+  h        Int @default(0)
+  doubles  Int @default(0)
+  triples  Int @default(0)
+  hr       Int @default(0)
+  rbi      Int @default(0)
+  so       Int @default(0)
+  sb       Int @default(0)
+  cs       Int @default(0)
+  po       Int @default(0)
+  hbp      Int @default(0)
+  sac      Int @default(0)
+  bb       Int @default(0)
+
+  // "Ex" / "Ex Opp" as written on the sheet
+  ex     Int?
+  exOpp  Int? @map("ex_opp")
+
+  // rate/derived stats - auto-calculated from counting stats by default,
+  // but stored (not computed on read) so a coach can override for edge cases
+  avg               Float?
+  obp               Float?
+  slg               Float?
+  ops               Float?
+  kPct              Float? @map("k_pct")
+  bbPct             Float? @map("bb_pct")
+  ratesOverridden   Boolean @default(false) @map("rates_overridden")
+
+  // plate discipline / zone data
+  pitchesOutOfZone  Int?   @map("pitches_out_of_zone")
+  swingsOutOfZone   Int?   @map("swings_out_of_zone")
+  chaseRate         Float? @map("chase_rate")
+  heartPitches      Int?   @map("heart_pitches")
+  heartSwings       Int?   @map("heart_swings")
+  movedOnRate       Float? @map("moved_on_rate")
+  overallZonePct    Float? @map("overall_zone_pct")
+  qualityAtBatPct   Float? @map("quality_at_bat_pct")
+
+  @@index([playerId])
+  @@map("fall_stat_entries")
+}
+
+model ImportBatch {
+  id             String         @id @default(cuid())
+  dataType       ImportDataType @map("data_type")
+  sourceFilename String         @map("source_filename")
+  uploadedBy     String?        @map("uploaded_by")
+  uploadedAt     DateTime       @default(now()) @map("uploaded_at")
+  rowCount       Int            @default(0) @map("row_count")
+  status         ImportStatus   @default(processed)
+
+  pitchRates  HitterPitchRate[]
+  exitData    HitterExitData[]
+  batTracking HitterBatTracking[]
+  pitchEvents PitchEvent[]
+
+  @@map("import_batches")
+}
+
+model HitterPitchRate {
+  id            String      @id @default(cuid())
+  playerId      String      @map("player_id")
+  player        Player      @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  importBatchId String      @map("import_batch_id")
+  importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+  sessionDate   DateTime    @map("session_date")
+
+  swingPct       Float? @map("swing_pct")
+  missPct        Float? @map("miss_pct")
+  contactPct     Float? @map("contact_pct")
+  chasePct       Float? @map("chase_pct")
+  inZoneWhiffPct Float? @map("in_zone_whiff_pct")
+
+  @@index([playerId])
+  @@map("hitter_pitch_rates")
+}
+
+model HitterExitData {
+  id            String      @id @default(cuid())
+  playerId      String      @map("player_id")
+  player        Player      @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  importBatchId String      @map("import_batch_id")
+  importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+  sessionDate   DateTime    @map("session_date")
+
+  exitVelocityAvg    Float? @map("exit_velocity_avg")
+  exitVelocity90th   Float? @map("exit_velocity_90th")
+  launchAngleAvg     Float? @map("launch_angle_avg")
+  hit95Pct           Float? @map("hit_95_pct")
+  barrelPct          Float? @map("barrel_pct")
+  maxExitVelocity    Float? @map("max_exit_velocity")
+  hardHitPct         Float? @map("hard_hit_pct")
+
+  @@index([playerId])
+  @@map("hitter_exit_data")
+}
+
+model HitterBatTracking {
+  id            String      @id @default(cuid())
+  playerId      String      @map("player_id")
+  player        Player      @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  importBatchId String      @map("import_batch_id")
+  importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+  sessionDate   DateTime    @map("session_date")
+
+  batSpeed        Float? @map("bat_speed")
+  batAttackAngle  Float? @map("bat_attack_angle")
+  batImpactAngle  Float? @map("bat_impact_angle")
+
+  @@index([playerId])
+  @@map("hitter_bat_tracking")
+}
+
+model PitchEvent {
+  id            String      @id @default(cuid())
+  playerId      String      @map("player_id")
+  player        Player      @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  importBatchId String      @map("import_batch_id")
+  importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+  sessionDate   DateTime    @map("session_date")
+
+  plateX        Float   @map("plate_x")
+  plateZ        Float   @map("plate_z")
+  pitchType     String? @map("pitch_type")
+  exitVelocity  Float?  @map("exit_velocity")
+  isSwing       Boolean @default(false) @map("is_swing")
+  isMiss        Boolean @default(false) @map("is_miss")
+  isChase       Boolean @default(false) @map("is_chase")
+  isBarrel      Boolean @default(false) @map("is_barrel")
+  isInZone      Boolean @default(false) @map("is_in_zone")
+  slgValue      Float?  @map("slg_value")
+
+  @@index([playerId])
+  @@map("pitch_events")
+}
+
+// One-time profiles: entered once per player, editable anytime, not tied to
+// a date/session. Fields aren't finalized yet, so stored as flexible JSON
+// until the actual field list is confirmed.
+model MotorPreferencesProfile {
+  id        String   @id @default(cuid())
+  playerId  String   @unique @map("player_id")
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  data      Json     @default("{}")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("motor_preferences_profile")
+}
+
+model MavenProfile {
+  id        String   @id @default(cuid())
+  playerId  String   @unique @map("player_id")
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  data      Json     @default("{}")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("maven_profile")
+}

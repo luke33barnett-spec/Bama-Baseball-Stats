@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Bama Baseball Stats
 
-## Getting Started
+Hitter profile app: Fall Stats (manual entry), Trackman-style CSV uploads (Pitch
+Rates / Exit Data / Bat Tracking / Heat Map pitch events), and one-time player
+profiles (Motor Preferences, Maven). See `docs/hitter-schema-design.md` for the
+original schema design doc this was built from.
 
-First, run the development server:
+Next.js (App Router, TypeScript) + PostgreSQL + Prisma.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Getting started
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1. Copy `.env.example` to `.env` and fill in `DATABASE_URL`, `ADMIN_PASSWORD`,
+   and `SESSION_SECRET`.
+2. Install dependencies and set up the database:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+   ```bash
+   npm install
+   npx prisma migrate dev
+   npx prisma db seed   # optional: adds a sample roster
+   ```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+3. Run the dev server:
 
-## Learn More
+   ```bash
+   npm run dev
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+   Open [http://localhost:3000](http://localhost:3000). Sign in as admin with
+   `ADMIN_PASSWORD`, or as a player with their login identifier (lowercase
+   last name, or `lastname` + jersey number if there's a collision) and
+   password `{lastname}123`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Auth
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- Admin: one shared password (`ADMIN_PASSWORD` in `.env`) for all coaches/staff.
+- Player: `players.login_identifier` + `{lastname}123`, hashed with bcrypt.
+  Session is a signed cookie (HMAC, `SESSION_SECRET`), not JWT/OAuth — matches
+  the simple auth scheme in the design doc.
 
-## Deploy on Vercel
+## Data model
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+`prisma/schema.prisma` implements:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `players`
+- `fall_stat_entries` — manual entry per scrimmage; AVG/OBP/SLG/OPS/K%/BB% are
+  auto-calculated from the counting stats, with a `ratesOverridden` flag +
+  fields for the rare case a coach needs to type them in directly.
+- `import_batches` + `hitter_pitch_rates` / `hitter_exit_data` /
+  `hitter_bat_tracking` / `pitch_events` — CSV-sourced data, one row per
+  upload traced back to its `import_batches` record. Heat maps are queries
+  over `pitch_events`, not a stored table.
+- `motor_preferences_profile` / `maven_profile` — one-time profiles, stored as
+  flexible JSON (`{ notes: string }` for now) until the real field list for
+  each is confirmed.
+
+CSV column names assumed for upload parsing (see `src/lib/importCsv.ts`):
+snake_case, matching the field names in the schema doc (e.g. `session_date`,
+`exit_velocity_avg`, `plate_x`). Adjust the parser once real Trackman export
+samples are available.
+
+## Deploy
+
+Any Next.js host works (e.g. Vercel) — point `DATABASE_URL` at a hosted
+Postgres instance and run `npx prisma migrate deploy` as part of the build.

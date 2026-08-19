@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { createPlayer } from "./actions";
 import CsvUploadForm from "@/components/CsvUploadForm";
+import ImportRosterButton from "@/components/ImportRosterButton";
 
 export default async function PlayersPage() {
   const players = await prisma.player.findMany({
@@ -76,7 +77,10 @@ export default async function PlayersPage() {
       </form>
 
       <h2 style={{ marginTop: 32 }}>Import Data</h2>
-      <CsvUploadForm />
+      <div style={{ display: "grid", gap: 16 }}>
+        <ImportRosterButton />
+        <CsvUploadForm />
+      </div>
     </div>
   );
 }

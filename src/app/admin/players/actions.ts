@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { defaultPasswordFor, generateLoginIdentifier, hashPassword } from "@/lib/players";
+import { ROSTER_2026 } from "@/lib/roster2026";
 
 export async function createPlayer(formData: FormData) {
   await requireAdmin();
@@ -46,4 +47,54 @@ export async function setPlayerActive(playerId: string, active: boolean) {
   await requireAdmin();
   await prisma.player.update({ where: { id: playerId }, data: { active } });
   revalidatePath("/admin/players");
+}
+
+/**
+ * Loads ROSTER_2026, matching each entry to an existing player by last name
+ * (case-insensitive) so a player already auto-created from a Trackman
+ * upload gets its jersey/position/class filled in rather than duplicated.
+ * Anyone with no match gets a new player record. Safe to re-run.
+ */
+export async function importRoster2026() {
+  await requireAdmin();
+
+  let created = 0;
+  let updated = 0;
+
+  for (const entry of ROSTER_2026) {
+    const existing = await prisma.player.findFirst({
+      where: { lastName: { equals: entry.lastName, mode: "insensitive" } },
+    });
+
+    if (existing) {
+      await prisma.player.update({
+        where: { id: existing.id },
+        data: {
+          firstName: entry.firstName,
+          jerseyNumber: entry.jerseyNumber,
+          position: entry.position,
+          classYear: entry.classYear,
+        },
+      });
+      updated++;
+    } else {
+      const loginIdentifier = await generateLoginIdentifier(entry.lastName, entry.jerseyNumber);
+      const passwordHash = await hashPassword(defaultPasswordFor(entry.lastName));
+      await prisma.player.create({
+        data: {
+          firstName: entry.firstName,
+          lastName: entry.lastName,
+          jerseyNumber: entry.jerseyNumber,
+          position: entry.position,
+          classYear: entry.classYear,
+          loginIdentifier,
+          passwordHash,
+        },
+      });
+      created++;
+    }
+  }
+
+  revalidatePath("/admin/players");
+  return { created, updated };
 }

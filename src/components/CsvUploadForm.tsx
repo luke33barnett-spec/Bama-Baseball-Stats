@@ -3,17 +3,17 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export default function CsvUploadForm({
-  playerId,
-  dataType,
-  label,
-}: {
-  playerId: string;
-  dataType: "pitch_rates" | "exit_data" | "bat_tracking" | "pitch_events";
-  label: string;
-}) {
+interface ImportResult {
+  rowCount: number;
+  warnings: number;
+  playersMatched: string[];
+  playersCreated: string[];
+}
+
+export default function CsvUploadForm() {
   const router = useRouter();
-  const [status, setStatus] = useState<string | null>(null);
+  const [result, setResult] = useState<ImportResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -24,20 +24,19 @@ export default function CsvUploadForm({
     if (!file) return;
 
     setBusy(true);
-    setStatus(null);
+    setError(null);
+    setResult(null);
     try {
       const body = new FormData();
-      body.append("playerId", playerId);
-      body.append("dataType", dataType);
       body.append("file", file);
 
       const res = await fetch("/api/upload", { method: "POST", body });
       const data = await res.json();
       if (!res.ok) {
-        setStatus(`Error: ${data.error}`);
+        setError(data.error ?? "Import failed");
         return;
       }
-      setStatus(`Imported ${data.rowCount} rows${data.warnings ? ` (${data.warnings} skipped)` : ""}.`);
+      setResult(data);
       form.reset();
       router.refresh();
     } finally {
@@ -46,13 +45,34 @@ export default function CsvUploadForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} style={{ border: "1px solid #ddd", padding: 12, borderRadius: 6 }}>
-      <p style={{ fontWeight: 600, marginTop: 0 }}>{label}</p>
+    <form onSubmit={handleSubmit} style={{ border: "1px solid #ddd", padding: 16, borderRadius: 6, maxWidth: 480 }}>
+      <p style={{ fontWeight: 600, marginTop: 0 }}>Import Trackman CSV</p>
+      <p style={{ fontSize: 13, color: "#666" }}>
+        One pitch-by-pitch export covers everything — pitch rates, exit data, bat tracking, and heat map data.
+        Players are matched by name automatically and linked for future uploads; unrecognized names get a new
+        player record created.
+      </p>
       <input type="file" name="file" accept=".csv" required />
       <button type="submit" disabled={busy} style={{ display: "block", marginTop: 8, padding: 6 }}>
         {busy ? "Uploading..." : "Upload CSV"}
       </button>
-      {status && <p style={{ fontSize: 12, marginTop: 8 }}>{status}</p>}
+
+      {error && <p style={{ color: "crimson", fontSize: 13 }}>{error}</p>}
+
+      {result && (
+        <div style={{ fontSize: 13, marginTop: 12 }}>
+          <p>
+            Imported {result.rowCount} pitches{result.warnings ? ` (${result.warnings} skipped)` : ""}.
+          </p>
+          {result.playersMatched.length > 0 && <p>Matched: {result.playersMatched.join(", ")}</p>}
+          {result.playersCreated.length > 0 && (
+            <p>
+              Created new players: {result.playersCreated.join(", ")} — set their jersey number and class year on
+              the Players page.
+            </p>
+          )}
+        </div>
+      )}
     </form>
   );
 }

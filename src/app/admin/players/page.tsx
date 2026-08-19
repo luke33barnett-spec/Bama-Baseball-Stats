@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { createPlayer } from "./actions";
+import CsvUploadForm from "@/components/CsvUploadForm";
 
 export default async function PlayersPage() {
   const players = await prisma.player.findMany({
@@ -25,7 +26,7 @@ export default async function PlayersPage() {
         <tbody>
           {players.map((p) => (
             <tr key={p.id} style={{ borderBottom: "1px solid #eee" }}>
-              <td style={{ padding: 8 }}>{p.jerseyNumber}</td>
+              <td style={{ padding: 8 }}>{p.jerseyNumber ?? "-"}</td>
               <td style={{ padding: 8 }}>
                 <Link href={`/admin/players/${p.id}`}>
                   {p.firstName} {p.lastName}
@@ -59,7 +60,7 @@ export default async function PlayersPage() {
         </label>
         <label>
           Jersey number
-          <input name="jerseyNumber" type="number" required style={{ display: "block", width: "100%", padding: 6 }} />
+          <input name="jerseyNumber" type="number" style={{ display: "block", width: "100%", padding: 6 }} />
         </label>
         <label>
           Class year
@@ -73,6 +74,9 @@ export default async function PlayersPage() {
           Add player
         </button>
       </form>
+
+      <h2 style={{ marginTop: 32 }}>Import Data</h2>
+      <CsvUploadForm />
     </div>
   );
 }

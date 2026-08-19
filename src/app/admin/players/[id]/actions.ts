@@ -85,6 +85,27 @@ export async function addFallStatEntry(playerId: string, formData: FormData) {
   revalidatePath(`/admin/players/${playerId}`);
 }
 
+export async function updatePlayer(playerId: string, formData: FormData) {
+  await requireAdmin();
+
+  const jerseyNumberRaw = String(formData.get("jerseyNumber") ?? "").trim();
+  const trackmanIdRaw = String(formData.get("trackmanId") ?? "").trim();
+
+  await prisma.player.update({
+    where: { id: playerId },
+    data: {
+      jerseyNumber: jerseyNumberRaw ? Number(jerseyNumberRaw) : null,
+      classYear: String(formData.get("classYear") ?? "").trim() || null,
+      position: String(formData.get("position") ?? "").trim() || null,
+      trackmanId: trackmanIdRaw || null,
+      active: formData.get("active") === "on",
+    },
+  });
+
+  revalidatePath(`/admin/players/${playerId}`);
+  revalidatePath("/admin/players");
+}
+
 export async function saveMotorPreferences(playerId: string, formData: FormData) {
   await requireAdmin();
   const notes = String(formData.get("notes") ?? "");

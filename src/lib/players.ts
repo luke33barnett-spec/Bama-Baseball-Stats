@@ -3,13 +3,24 @@ import { prisma } from "@/lib/prisma";
 
 /**
  * Login identifier = lowercase last name, or lastname+jersey if another
- * active player already has that last name.
+ * player already has that last name. Falls back to an incrementing suffix
+ * when jersey number isn't known yet (e.g. a player auto-created from a
+ * Trackman import, which has no jersey number).
  */
-export async function generateLoginIdentifier(lastName: string, jerseyNumber: number): Promise<string> {
+export async function generateLoginIdentifier(lastName: string, jerseyNumber?: number | null): Promise<string> {
   const base = lastName.toLowerCase().replace(/[^a-z]/g, "");
   const existing = await prisma.player.findUnique({ where: { loginIdentifier: base } });
   if (!existing) return base;
-  return `${base}${jerseyNumber}`;
+
+  if (jerseyNumber !== undefined && jerseyNumber !== null) {
+    return `${base}${jerseyNumber}`;
+  }
+
+  let suffix = 2;
+  while (await prisma.player.findUnique({ where: { loginIdentifier: `${base}${suffix}` } })) {
+    suffix++;
+  }
+  return `${base}${suffix}`;
 }
 
 export function defaultPasswordFor(lastName: string): string {

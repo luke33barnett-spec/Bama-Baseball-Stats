@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import PlayerProfile from "@/components/PlayerProfile";
-import CsvUploadForm from "@/components/CsvUploadForm";
+import EditPlayerForm from "@/components/EditPlayerForm";
 
 export default async function AdminPlayerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -9,11 +9,12 @@ export default async function AdminPlayerPage({ params }: { params: Promise<{ id
   const player = await prisma.player.findUnique({ where: { id } });
   if (!player) notFound();
 
-  const [fallStats, pitchRates, exitData, batTracking, motorPreferences, mavenProfile] = await Promise.all([
+  const [fallStats, pitchRates, exitData, batTracking, pitchEvents, motorPreferences, mavenProfile] = await Promise.all([
     prisma.fallStatEntry.findMany({ where: { playerId: id }, orderBy: { gameDate: "desc" } }),
     prisma.hitterPitchRate.findMany({ where: { playerId: id }, orderBy: { sessionDate: "desc" }, take: 10 }),
     prisma.hitterExitData.findMany({ where: { playerId: id }, orderBy: { sessionDate: "desc" }, take: 10 }),
     prisma.hitterBatTracking.findMany({ where: { playerId: id }, orderBy: { sessionDate: "desc" }, take: 10 }),
+    prisma.pitchEvent.findMany({ where: { playerId: id }, orderBy: { sessionDate: "desc" }, take: 500 }),
     prisma.motorPreferencesProfile.findUnique({ where: { playerId: id } }),
     prisma.mavenProfile.findUnique({ where: { playerId: id } }),
   ]);
@@ -26,22 +27,15 @@ export default async function AdminPlayerPage({ params }: { params: Promise<{ id
         pitchRates={pitchRates}
         exitData={exitData}
         batTracking={batTracking}
+        pitchEvents={pitchEvents}
         motorPreferences={motorPreferences}
         mavenProfile={mavenProfile}
         editable
       />
 
       <section>
-        <h2>Upload CSV Data</h2>
-        <p style={{ color: "#666", fontSize: 14 }}>
-          Stand-in for the future Trackman API connection. Upload a CSV export for this player.
-        </p>
-        <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(2, 1fr)", maxWidth: 640 }}>
-          <CsvUploadForm playerId={player.id} dataType="pitch_rates" label="Pitch Rates" />
-          <CsvUploadForm playerId={player.id} dataType="exit_data" label="Exit Data" />
-          <CsvUploadForm playerId={player.id} dataType="bat_tracking" label="Bat Tracking" />
-          <CsvUploadForm playerId={player.id} dataType="pitch_events" label="Heat Map / Pitch Events" />
-        </div>
+        <h2>Edit Player Info</h2>
+        <EditPlayerForm player={player} />
       </section>
     </div>
   );

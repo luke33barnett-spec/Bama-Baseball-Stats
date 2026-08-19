@@ -11,12 +11,16 @@ export async function createPlayer(formData: FormData) {
 
   const firstName = String(formData.get("firstName") ?? "").trim();
   const lastName = String(formData.get("lastName") ?? "").trim();
-  const jerseyNumber = Number(formData.get("jerseyNumber"));
+  const jerseyNumberRaw = String(formData.get("jerseyNumber") ?? "").trim();
+  const jerseyNumber = jerseyNumberRaw ? Number(jerseyNumberRaw) : null;
   const classYear = String(formData.get("classYear") ?? "").trim() || null;
   const position = String(formData.get("position") ?? "").trim() || null;
 
-  if (!firstName || !lastName || !Number.isFinite(jerseyNumber)) {
-    throw new Error("First name, last name, and jersey number are required");
+  if (!firstName || !lastName) {
+    throw new Error("First name and last name are required");
+  }
+  if (jerseyNumberRaw && !Number.isFinite(jerseyNumber)) {
+    throw new Error("Jersey number must be a number");
   }
 
   const loginIdentifier = await generateLoginIdentifier(lastName, jerseyNumber);

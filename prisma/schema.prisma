@@ -10,11 +10,11 @@ datasource db {
   provider = "postgresql"
 }
 
+// A Trackman v3 export is one pitch-by-pitch CSV that every downstream
+// hitter table (pitch rates, exit data, bat tracking, pitch events) is
+// derived from — there's only ever one shape of file to import.
 enum ImportDataType {
-  pitch_rates
-  exit_data
-  bat_tracking
-  pitch_events
+  trackman_csv
 }
 
 enum ImportStatus {
@@ -27,13 +27,18 @@ model Player {
   id              String   @id @default(cuid())
   firstName       String   @map("first_name")
   lastName        String   @map("last_name")
-  jerseyNumber    Int      @map("jersey_number")
+  jerseyNumber    Int?     @map("jersey_number")
   classYear       String?  @map("class_year")
   position        String?
   loginIdentifier String   @unique @map("login_identifier")
   passwordHash    String   @map("password_hash")
   active          Boolean  @default(true)
   createdAt       DateTime @default(now()) @map("created_at")
+
+  // Trackman's numeric BatterId, used to match CSV rows to a player.
+  // Nullable because a player can exist before ever appearing in an
+  // import; back-filled automatically the first time a name match hits.
+  trackmanId      String?  @unique @map("trackman_id")
 
   fallStatEntries       FallStatEntry[]
   pitchRates            HitterPitchRate[]
@@ -183,7 +188,10 @@ model PitchEvent {
   plateX        Float   @map("plate_x")
   plateZ        Float   @map("plate_z")
   pitchType     String? @map("pitch_type")
+  pitchCall     String? @map("pitch_call")
+  playResult    String? @map("play_result")
   exitVelocity  Float?  @map("exit_velocity")
+  launchAngle   Float?  @map("launch_angle")
   isSwing       Boolean @default(false) @map("is_swing")
   isMiss        Boolean @default(false) @map("is_miss")
   isChase       Boolean @default(false) @map("is_chase")

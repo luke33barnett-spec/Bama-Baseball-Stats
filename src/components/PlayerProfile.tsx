@@ -1,6 +1,7 @@
-import { Player, FallStatEntry, HitterPitchRate, HitterExitData, HitterBatTracking, MotorPreferencesProfile, MavenProfile } from "@/generated/prisma/client";
+import { Player, FallStatEntry, HitterPitchRate, HitterExitData, HitterBatTracking, PitchEvent, MotorPreferencesProfile, MavenProfile } from "@/generated/prisma/client";
 import { computeRates } from "@/lib/fallStats";
 import { addFallStatEntry, saveMotorPreferences, saveMavenProfile } from "@/app/admin/players/[id]/actions";
+import HeatMap from "@/components/HeatMap";
 
 function fmt(n: number | null | undefined, digits = 3): string {
   if (n === null || n === undefined) return "-";
@@ -17,6 +18,7 @@ export default function PlayerProfile({
   pitchRates,
   exitData,
   batTracking,
+  pitchEvents,
   motorPreferences,
   mavenProfile,
   editable,
@@ -26,6 +28,7 @@ export default function PlayerProfile({
   pitchRates: HitterPitchRate[];
   exitData: HitterExitData[];
   batTracking: HitterBatTracking[];
+  pitchEvents: PitchEvent[];
   motorPreferences: MotorPreferencesProfile | null;
   mavenProfile: MavenProfile | null;
   editable: boolean;
@@ -57,7 +60,8 @@ export default function PlayerProfile({
     <div style={{ display: "grid", gap: 32 }}>
       <div>
         <h1>
-          #{player.jerseyNumber} {player.firstName} {player.lastName}
+          {player.jerseyNumber !== null ? `#${player.jerseyNumber} ` : ""}
+          {player.firstName} {player.lastName}
         </h1>
         <p style={{ color: "#666" }}>
           {[player.classYear, player.position].filter(Boolean).join(" · ") || "—"}
@@ -253,6 +257,14 @@ export default function PlayerProfile({
             ["batImpactAngle", "Impact Angle", (r) => fmt(r.batImpactAngle, 1)],
           ]}
         />
+      </section>
+
+      <section>
+        <h2>Pitch Location Heat Map</h2>
+        <p style={{ fontSize: 13, color: "#666", marginTop: -8 }}>
+          Every tracked pitch from the catcher&apos;s view, most recent {pitchEvents.length} pitches.
+        </p>
+        {pitchEvents.length > 0 ? <HeatMap pitches={pitchEvents} /> : <p style={{ color: "#666" }}>No pitch data uploaded yet.</p>}
       </section>
 
       <section>

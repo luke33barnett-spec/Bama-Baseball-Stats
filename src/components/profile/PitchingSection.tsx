@@ -108,7 +108,7 @@ export default function PitchingSection({
   return (
     <>
       <div className="card card-section">
-        <h2>Pitching Game Log</h2>
+        <h2>Fall Stats (Pitching Game Log)</h2>
 
         <div className="table-wrap" style={{ marginBottom: 16 }}>
           <table className="stats-table">

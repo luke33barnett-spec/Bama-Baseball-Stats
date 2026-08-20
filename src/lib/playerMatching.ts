@@ -59,20 +59,26 @@ export async function resolveBatter(batterId: string, fullName: string): Promise
   return { player: created, created: true };
 }
 
-/** Matches (and backfills trackman_pitcher_id) or creates a player for a pitcher row. */
-export async function resolvePitcher(pitcherId: string, fullName: string): Promise<{ player: Player; created: boolean }> {
+/**
+ * Matches (and backfills trackman_pitcher_id) an existing player for a
+ * pitcher CSV row — deliberately never creates a new player. A Trackman
+ * scrimmage export tags anyone who threw a pitch as a "pitcher," including
+ * a coach or position player throwing BP; auto-creating a player record
+ * for every name that shows up on the mound would pollute the roster with
+ * people who aren't actually pitchers. Returns null when there's no match,
+ * so the caller can skip those rows.
+ */
+export async function resolvePitcher(pitcherId: string, fullName: string): Promise<Player | null> {
   const byTrackmanId = await prisma.player.findUnique({ where: { trackmanPitcherId: pitcherId } });
-  if (byTrackmanId) return { player: byTrackmanId, created: false };
+  if (byTrackmanId) return byTrackmanId;
 
   const { firstName, lastName } = splitLastCommaFirst(fullName);
   const byName = await resolveByName(firstName, lastName);
   if (byName) {
-    const updated = await prisma.player.update({ where: { id: byName.id }, data: { trackmanPitcherId: pitcherId } });
-    return { player: updated, created: false };
+    return prisma.player.update({ where: { id: byName.id }, data: { trackmanPitcherId: pitcherId } });
   }
 
-  const created = await createPlayer(firstName, lastName, { trackmanPitcherId: pitcherId });
-  return { player: created, created: true };
+  return null;
 }
 
 /**

@@ -45,6 +45,7 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
 
   const matchedPlayers = new Set<string>();
   const createdPlayers = new Set<string>();
+  const skippedPitchers = new Set<string>();
   let warnings = 0;
 
   try {
@@ -113,9 +114,12 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
     const byPitcher = groupBy(pitcherRows, (r) => r.pitcherId);
 
     for (const [pitcherId, pRows] of byPitcher) {
-      const { player, created } = await resolvePitcher(pitcherId, pRows[0].pitcherName);
-      const label = `${player.firstName} ${player.lastName}`.trim();
-      (created ? createdPlayers : matchedPlayers).add(label);
+      const player = await resolvePitcher(pitcherId, pRows[0].pitcherName);
+      if (!player) {
+        skippedPitchers.add(pRows[0].pitcherName);
+        continue;
+      }
+      matchedPlayers.add(`${player.firstName} ${player.lastName}`.trim());
 
       const byDate = groupBy(pRows, (r) => r.date);
 
@@ -176,5 +180,6 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
     warnings,
     playersMatched: [...matchedPlayers],
     playersCreated: [...createdPlayers],
+    pitchersSkipped: [...skippedPitchers],
   };
 }

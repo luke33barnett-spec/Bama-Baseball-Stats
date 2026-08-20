@@ -9,6 +9,7 @@ interface CsvImportResult {
   warnings: number;
   playersMatched: string[];
   playersCreated: string[];
+  pitchersSkipped: string[];
 }
 
 interface PdfImportResult {
@@ -42,14 +43,30 @@ export default function CsvUploadForm() {
       body.append("file", file);
 
       const res = await fetch("/api/upload", { method: "POST", body });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Import failed");
+
+      let data: unknown;
+      try {
+        data = await res.json();
+      } catch {
+        setError(
+          res.ok
+            ? "Server returned an unreadable response."
+            : `Upload failed (HTTP ${res.status}). This often means the server timed out — try a smaller file, or check the Vercel function logs.`
+        );
         return;
       }
-      setResult(data);
+
+      if (!res.ok) {
+        const message = data && typeof data === "object" && "error" in data ? String((data as { error: unknown }).error) : "Import failed";
+        setError(message);
+        return;
+      }
+
+      setResult(data as ImportResult);
       form.reset();
       router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed — check your connection and try again.");
     } finally {
       setBusy(false);
     }
@@ -62,10 +79,10 @@ export default function CsvUploadForm() {
     >
       <p style={{ fontWeight: 700, marginBottom: 6 }}>Import Trackman Data</p>
       <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
-        A pitch-by-pitch CSV export covers everything for both hitters and pitchers. A "Post Game Pitcher" PDF report
-        also works — it has no pitch-location data (so no heat map from it), but does fill in the pitching game log
-        and pitch metrics. Players are matched by name automatically and linked for future uploads; unrecognized
-        names get a new player record created.
+        A pitch-by-pitch CSV export covers everything for both hitters and pitchers (a name that only shows up
+        pitching — e.g. a coach throwing BP — is skipped rather than added as a new player). A "Post Game Pitcher"
+        PDF report also works — it has no pitch-location data (so no heat map from it), but does fill in the pitching
+        game log and pitch metrics.
       </p>
       <input type="file" name="file" accept=".csv,.pdf" required />
       <button type="submit" disabled={busy} className="btn btn-sm" style={{ display: "block", marginTop: 10 }}>
@@ -84,6 +101,11 @@ export default function CsvUploadForm() {
             <p>
               Created new players: {result.playersCreated.join(", ")} — set their jersey number and class year on
               the Players page.
+            </p>
+          )}
+          {result.pitchersSkipped.length > 0 && (
+            <p>
+              Pitching data skipped (no matching player, not auto-created): {result.pitchersSkipped.join(", ")}.
             </p>
           )}
         </div>

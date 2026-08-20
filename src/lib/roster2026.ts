@@ -15,12 +15,12 @@ export interface RosterEntry {
 
 export const ROSTER_2026: RosterEntry[] = [
   { jerseyNumber: 1, firstName: "Justin", lastName: "Lebron", position: "INF", classYear: "Jr" },
-  { jerseyNumber: 3, firstName: "Will", lastName: "Plottner", position: "C", classYear: "R-Jr" },
+  { jerseyNumber: 3, firstName: "Will", lastName: "Plattner", position: "C", classYear: "R-Jr" },
   { jerseyNumber: 4, firstName: "Brennan", lastName: "Holt", position: "INF/OF", classYear: "Gr" },
   { jerseyNumber: 5, firstName: "Sam", lastName: "Christiansen", position: "INF/OF", classYear: "R-Jr" },
   { jerseyNumber: 6, firstName: "Evan", lastName: "Taylor", position: "INF/OF/RHP", classYear: "Fr" },
   { jerseyNumber: 7, firstName: "Matthew", lastName: "Heiberger", position: "LHP", classYear: "Jr" },
-  { jerseyNumber: 8, firstName: "Tyler", lastName: "Foy", position: "RHP", classYear: "R-Jr" },
+  { jerseyNumber: 8, firstName: "Tyler", lastName: "Fay", position: "RHP", classYear: "R-Jr" },
   { jerseyNumber: 9, firstName: "Bryce", lastName: "Fowler", position: "OF", classYear: "R-Sr" },
   { jerseyNumber: 10, firstName: "Brady", lastName: "Neal", position: "C/INF", classYear: "Sr" },
   { jerseyNumber: 11, firstName: "Myles", lastName: "Upchurch", position: "RHP", classYear: "Fr" },
@@ -46,7 +46,7 @@ export const ROSTER_2026: RosterEntry[] = [
   { jerseyNumber: 32, firstName: "Jason", lastName: "Torres", position: "INF", classYear: "Sr" },
   { jerseyNumber: 33, firstName: "John", lastName: "Lemm", position: "C", classYear: "Sr" },
   { jerseyNumber: 35, firstName: "Owen", lastName: "Sarna", position: "RHP", classYear: "Jr" },
-  { jerseyNumber: 36, firstName: "Hogan", lastName: "Banks", position: "RHP", classYear: "R-Sr" },
+  { jerseyNumber: 36, firstName: "Hagan", lastName: "Banks", position: "RHP", classYear: "R-Sr" },
   { jerseyNumber: 37, firstName: "Kaden", lastName: "Humphrey", position: "RHP", classYear: "Sr" },
   { jerseyNumber: 38, firstName: "Zach", lastName: "Kittrell", position: "RHP", classYear: "Sr" },
   { jerseyNumber: 39, firstName: "Ross", lastName: "Lindsey", position: "LHP", classYear: "Fr" },

@@ -3,6 +3,11 @@ import { getSession } from "@/lib/auth";
 import { importTrackmanCsv } from "@/lib/importTrackman";
 import { importPitcherReportPdf } from "@/lib/importPitcherReportPdf";
 
+// PDF table extraction (pdfjs parsing) can take a few seconds, especially on
+// a cold serverless start — Vercel's default function timeout (10s on
+// Hobby) can clip that. This raises the ceiling; still capped by plan.
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session || session.role !== "admin") {

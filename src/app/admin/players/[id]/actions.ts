@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { computeRates, FallStatCounts } from "@/lib/fallStats";
+import { computePitchingRates, inningsToOuts } from "@/lib/pitchingStats";
 
 function num(formData: FormData, key: string): number {
   const raw = formData.get(key);
@@ -85,11 +86,50 @@ export async function addFallStatEntry(playerId: string, formData: FormData) {
   revalidatePath(`/admin/players/${playerId}`);
 }
 
+export async function addPitchingGameEntry(playerId: string, formData: FormData) {
+  await requireAdmin();
+
+  const outsRecorded = inningsToOuts(num(formData, "ipWhole"), num(formData, "ipPartial"));
+  const hits = num(formData, "hits");
+  const walks = num(formData, "walks");
+  const earnedRuns = num(formData, "earnedRuns");
+
+  const overridden = formData.get("ratesOverridden") === "on";
+  const computed = computePitchingRates(outsRecorded, earnedRuns, walks, hits);
+
+  await prisma.pitchingGameEntry.create({
+    data: {
+      playerId,
+      opponentLabel: String(formData.get("opponentLabel") ?? "").trim(),
+      gameDate: new Date(String(formData.get("gameDate"))),
+      enteredBy: String(formData.get("enteredBy") ?? "").trim() || null,
+
+      outsRecorded,
+      pitches: optNum(formData, "pitches"),
+      battersFaced: optNum(formData, "battersFaced"),
+      hits,
+      runs: num(formData, "runs"),
+      earnedRuns,
+      walks,
+      strikeouts: num(formData, "strikeouts"),
+      homeRunsAllowed: num(formData, "homeRunsAllowed"),
+      hitBatters: num(formData, "hitBatters"),
+
+      ratesOverridden: overridden,
+      era: overridden ? optNum(formData, "era") : computed.era,
+      whip: overridden ? optNum(formData, "whip") : computed.whip,
+    },
+  });
+
+  revalidatePath(`/admin/players/${playerId}`);
+}
+
 export async function updatePlayer(playerId: string, formData: FormData) {
   await requireAdmin();
 
   const jerseyNumberRaw = String(formData.get("jerseyNumber") ?? "").trim();
   const trackmanIdRaw = String(formData.get("trackmanId") ?? "").trim();
+  const trackmanPitcherIdRaw = String(formData.get("trackmanPitcherId") ?? "").trim();
 
   await prisma.player.update({
     where: { id: playerId },
@@ -98,6 +138,7 @@ export async function updatePlayer(playerId: string, formData: FormData) {
       classYear: String(formData.get("classYear") ?? "").trim() || null,
       position: String(formData.get("position") ?? "").trim() || null,
       trackmanId: trackmanIdRaw || null,
+      trackmanPitcherId: trackmanPitcherIdRaw || null,
       active: formData.get("active") === "on",
     },
   });

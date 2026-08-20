@@ -45,19 +45,21 @@ export default function CsvUploadForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} style={{ border: "1px solid #ddd", padding: 16, borderRadius: 6, maxWidth: 480 }}>
-      <p style={{ fontWeight: 600, marginTop: 0 }}>Import Trackman CSV</p>
-      <p style={{ fontSize: 13, color: "#666" }}>
-        One pitch-by-pitch export covers everything — pitch rates, exit data, bat tracking, and heat map data.
-        Players are matched by name automatically and linked for future uploads; unrecognized names get a new
-        player record created.
+    <form
+      onSubmit={handleSubmit}
+      style={{ border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 16, maxWidth: 480 }}
+    >
+      <p style={{ fontWeight: 700, marginBottom: 6 }}>Import Trackman CSV</p>
+      <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
+        One pitch-by-pitch export covers everything for both hitters and pitchers. Players are matched by name
+        automatically and linked for future uploads; unrecognized names get a new player record created.
       </p>
       <input type="file" name="file" accept=".csv" required />
-      <button type="submit" disabled={busy} style={{ display: "block", marginTop: 8, padding: 6 }}>
+      <button type="submit" disabled={busy} className="btn btn-sm" style={{ display: "block", marginTop: 10 }}>
         {busy ? "Uploading..." : "Upload CSV"}
       </button>
 
-      {error && <p style={{ color: "crimson", fontSize: 13 }}>{error}</p>}
+      {error && <p style={{ color: "var(--danger)", fontSize: 13, marginTop: 8 }}>{error}</p>}
 
       {result && (
         <div style={{ fontSize: 13, marginTop: 12 }}>

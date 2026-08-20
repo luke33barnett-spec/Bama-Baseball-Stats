@@ -6,12 +6,26 @@ export default async function PlayerHomePage() {
   const player = await requirePlayer();
   if (!player) return null;
 
-  const [fallStats, pitchRates, exitData, batTracking, pitchEvents, motorPreferences, mavenProfile] = await Promise.all([
+  const [
+    fallStats,
+    pitchRates,
+    exitData,
+    batTracking,
+    pitchEvents,
+    pitchingGameEntries,
+    pitcherPitchTypes,
+    pitcherPitchEvents,
+    motorPreferences,
+    mavenProfile,
+  ] = await Promise.all([
     prisma.fallStatEntry.findMany({ where: { playerId: player.id }, orderBy: { gameDate: "desc" } }),
     prisma.hitterPitchRate.findMany({ where: { playerId: player.id }, orderBy: { sessionDate: "desc" }, take: 10 }),
     prisma.hitterExitData.findMany({ where: { playerId: player.id }, orderBy: { sessionDate: "desc" }, take: 10 }),
     prisma.hitterBatTracking.findMany({ where: { playerId: player.id }, orderBy: { sessionDate: "desc" }, take: 10 }),
     prisma.pitchEvent.findMany({ where: { playerId: player.id }, orderBy: { sessionDate: "desc" }, take: 500 }),
+    prisma.pitchingGameEntry.findMany({ where: { playerId: player.id }, orderBy: { gameDate: "desc" } }),
+    prisma.pitcherPitchTypeSession.findMany({ where: { playerId: player.id }, orderBy: { sessionDate: "desc" }, take: 40 }),
+    prisma.pitcherPitchEvent.findMany({ where: { playerId: player.id }, orderBy: { sessionDate: "desc" }, take: 500 }),
     prisma.motorPreferencesProfile.findUnique({ where: { playerId: player.id } }),
     prisma.mavenProfile.findUnique({ where: { playerId: player.id } }),
   ]);
@@ -24,6 +38,9 @@ export default async function PlayerHomePage() {
       exitData={exitData}
       batTracking={batTracking}
       pitchEvents={pitchEvents}
+      pitchingGameEntries={pitchingGameEntries}
+      pitcherPitchTypes={pitcherPitchTypes}
+      pitcherPitchEvents={pitcherPitchEvents}
       motorPreferences={motorPreferences}
       mavenProfile={mavenProfile}
       editable={false}

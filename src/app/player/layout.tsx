@@ -1,22 +1,20 @@
 import { requirePlayer } from "@/lib/auth";
 import LogoutButton from "@/components/LogoutButton";
+import Crest from "@/components/Crest";
 
 export default async function PlayerLayout({ children }: { children: React.ReactNode }) {
   await requirePlayer();
 
   return (
-    <div style={{ fontFamily: "system-ui, sans-serif" }}>
-      <header
-        style={{
-          display: "flex",
-          justifyContent: "flex-end",
-          padding: "12px 24px",
-          borderBottom: "1px solid #ddd",
-        }}
-      >
+    <>
+      <header className="app-header">
+        <div className="brand">
+          <Crest size={26} />
+          <span className="brand-name">Bama Baseball</span>
+        </div>
         <LogoutButton />
       </header>
-      <main style={{ padding: 24, maxWidth: 960, margin: "0 auto" }}>{children}</main>
-    </div>
+      <main className="main">{children}</main>
+    </>
   );
 }

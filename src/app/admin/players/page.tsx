@@ -11,75 +11,90 @@ export default async function PlayersPage() {
 
   return (
     <div>
-      <h1>Players</h1>
+      <div className="page-header">
+        <div className="eyebrow">Roster</div>
+        <h1>Players</h1>
+      </div>
 
-      <table style={{ borderCollapse: "collapse", width: "100%", marginBottom: 32 }}>
-        <thead>
-          <tr style={{ textAlign: "left", borderBottom: "1px solid #ccc" }}>
-            <th style={{ padding: 8 }}>#</th>
-            <th style={{ padding: 8 }}>Name</th>
-            <th style={{ padding: 8 }}>Class</th>
-            <th style={{ padding: 8 }}>Position</th>
-            <th style={{ padding: 8 }}>Login ID</th>
-            <th style={{ padding: 8 }}>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {players.map((p) => (
-            <tr key={p.id} style={{ borderBottom: "1px solid #eee" }}>
-              <td style={{ padding: 8 }}>{p.jerseyNumber ?? "-"}</td>
-              <td style={{ padding: 8 }}>
-                <Link href={`/admin/players/${p.id}`}>
-                  {p.firstName} {p.lastName}
-                </Link>
-              </td>
-              <td style={{ padding: 8 }}>{p.classYear ?? "-"}</td>
-              <td style={{ padding: 8 }}>{p.position ?? "-"}</td>
-              <td style={{ padding: 8 }}>{p.loginIdentifier}</td>
-              <td style={{ padding: 8 }}>{p.active ? "Active" : "Inactive"}</td>
-            </tr>
-          ))}
-          {players.length === 0 && (
-            <tr>
-              <td colSpan={6} style={{ padding: 8, color: "#666" }}>
-                No players yet.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+      <div className="card card-section">
+        <div className="table-wrap">
+          <table className="stats-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Name</th>
+                <th>Class</th>
+                <th>Position</th>
+                <th>Login ID</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {players.map((p) => (
+                <tr key={p.id}>
+                  <td>{p.jerseyNumber ?? "-"}</td>
+                  <td>
+                    <Link href={`/admin/players/${p.id}`} style={{ color: "var(--crimson)", fontWeight: 600 }}>
+                      {p.firstName} {p.lastName}
+                    </Link>
+                  </td>
+                  <td>{p.classYear ?? "-"}</td>
+                  <td>{p.position ?? "-"}</td>
+                  <td className="muted">{p.loginIdentifier}</td>
+                  <td>
+                    <span className={`badge ${p.active ? "badge-active" : "badge-inactive"}`}>
+                      {p.active ? "Active" : "Inactive"}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+              {players.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="empty-cell">
+                    No players yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
-      <h2>Add Player</h2>
-      <form action={createPlayer} style={{ display: "grid", gap: 8, maxWidth: 400 }}>
-        <label>
-          First name
-          <input name="firstName" required style={{ display: "block", width: "100%", padding: 6 }} />
-        </label>
-        <label>
-          Last name
-          <input name="lastName" required style={{ display: "block", width: "100%", padding: 6 }} />
-        </label>
-        <label>
-          Jersey number
-          <input name="jerseyNumber" type="number" style={{ display: "block", width: "100%", padding: 6 }} />
-        </label>
-        <label>
-          Class year
-          <input name="classYear" placeholder="Fr / So / Jr / Sr" style={{ display: "block", width: "100%", padding: 6 }} />
-        </label>
-        <label>
-          Position
-          <input name="position" style={{ display: "block", width: "100%", padding: 6 }} />
-        </label>
-        <button type="submit" style={{ padding: 8, marginTop: 8 }}>
-          Add player
-        </button>
-      </form>
+      <div className="card card-section">
+        <h2>Add Player</h2>
+        <form action={createPlayer} className="form-grid" style={{ maxWidth: 400 }}>
+          <label className="field">
+            First name
+            <input className="input" name="firstName" required />
+          </label>
+          <label className="field">
+            Last name
+            <input className="input" name="lastName" required />
+          </label>
+          <label className="field">
+            Jersey number
+            <input className="input" name="jerseyNumber" type="number" />
+          </label>
+          <label className="field">
+            Class year
+            <input className="input" name="classYear" placeholder="Fr / So / Jr / Sr" />
+          </label>
+          <label className="field">
+            Position
+            <input className="input" name="position" />
+          </label>
+          <button type="submit" className="btn btn-primary" style={{ marginTop: 4, alignSelf: "start" }}>
+            Add player
+          </button>
+        </form>
+      </div>
 
-      <h2 style={{ marginTop: 32 }}>Import Data</h2>
-      <div style={{ display: "grid", gap: 16 }}>
-        <ImportRosterButton />
-        <CsvUploadForm />
+      <div className="card card-section">
+        <h2>Import Data</h2>
+        <div style={{ display: "grid", gap: 16 }}>
+          <ImportRosterButton />
+          <CsvUploadForm />
+        </div>
       </div>
     </div>
   );

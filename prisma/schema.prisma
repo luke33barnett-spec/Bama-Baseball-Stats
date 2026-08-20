@@ -35,16 +35,22 @@ model Player {
   active          Boolean  @default(true)
   createdAt       DateTime @default(now()) @map("created_at")
 
-  // Trackman's numeric BatterId, used to match CSV rows to a player.
+  // Trackman's numeric BatterId/PitcherId, used to match CSV rows to a
+  // player. Two separate fields because a two-way player's batting and
+  // pitching IDs in Trackman aren't guaranteed to be the same number.
   // Nullable because a player can exist before ever appearing in an
   // import; back-filled automatically the first time a name match hits.
-  trackmanId      String?  @unique @map("trackman_id")
+  trackmanId        String?  @unique @map("trackman_id")
+  trackmanPitcherId String?  @unique @map("trackman_pitcher_id")
 
   fallStatEntries       FallStatEntry[]
   pitchRates            HitterPitchRate[]
   exitData              HitterExitData[]
   batTracking           HitterBatTracking[]
   pitchEvents           PitchEvent[]
+  pitchingGameEntries   PitchingGameEntry[]
+  pitcherPitchTypes     PitcherPitchTypeSession[]
+  pitcherPitchEvents    PitcherPitchEvent[]
   motorPreferences      MotorPreferencesProfile?
   mavenProfile          MavenProfile?
 
@@ -115,10 +121,12 @@ model ImportBatch {
   rowCount       Int            @default(0) @map("row_count")
   status         ImportStatus   @default(processed)
 
-  pitchRates  HitterPitchRate[]
-  exitData    HitterExitData[]
-  batTracking HitterBatTracking[]
-  pitchEvents PitchEvent[]
+  pitchRates       HitterPitchRate[]
+  exitData         HitterExitData[]
+  batTracking      HitterBatTracking[]
+  pitchEvents      PitchEvent[]
+  pitcherPitchTypes  PitcherPitchTypeSession[]
+  pitcherPitchEvents PitcherPitchEvent[]
 
   @@map("import_batches")
 }
@@ -201,6 +209,96 @@ model PitchEvent {
 
   @@index([playerId])
   @@map("pitch_events")
+}
+
+// Manual entry per outing, mirrors FallStatEntry: a coach enters the box
+// score line and ERA/WHIP get auto-calculated from it (with an override
+// toggle), the same pattern as AVG/OBP/etc. on the hitting side.
+model PitchingGameEntry {
+  id             String   @id @default(cuid())
+  playerId       String   @map("player_id")
+  player         Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  opponentLabel  String   @map("opponent_label")
+  gameDate       DateTime @map("game_date")
+  enteredBy      String?  @map("entered_by")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  // outsRecorded is the source of truth for IP (e.g. 6.1 IP = 19 outs);
+  // displayed back as "whole.remainder" the way a box score writes it.
+  outsRecorded    Int @map("outs_recorded")
+  pitches         Int?
+  battersFaced    Int?   @map("batters_faced")
+  hits            Int    @default(0)
+  runs            Int    @default(0)
+  earnedRuns      Int    @default(0) @map("earned_runs")
+  walks           Int    @default(0)
+  strikeouts      Int    @default(0)
+  homeRunsAllowed Int    @default(0) @map("home_runs_allowed")
+  hitBatters      Int    @default(0) @map("hit_batters")
+
+  era             Float?
+  whip            Float?
+  ratesOverridden Boolean @default(false) @map("rates_overridden")
+
+  @@index([playerId])
+  @@map("pitching_game_entries")
+}
+
+// Trackman-derived, one row per pitcher + session date + pitch type —
+// mirrors hitter_pitch_rates but split by pitch type, matching the "Pitch
+// Metrics" table in a Trackman post-game pitcher report.
+model PitcherPitchTypeSession {
+  id            String      @id @default(cuid())
+  playerId      String      @map("player_id")
+  player        Player      @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  importBatchId String      @map("import_batch_id")
+  importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+  sessionDate   DateTime    @map("session_date")
+  pitchType     String      @map("pitch_type")
+
+  usagePct            Float? @map("usage_pct")
+  velocityAvg          Float? @map("velocity_avg")
+  spinRateAvg          Float? @map("spin_rate_avg")
+  inducedVertBreakAvg  Float? @map("induced_vert_break_avg")
+  horzBreakAvg         Float? @map("horz_break_avg")
+  releaseHeightAvg     Float? @map("release_height_avg")
+  extensionAvg         Float? @map("extension_avg")
+  vaaAvg               Float? @map("vaa_avg")
+  zonePct              Float? @map("zone_pct")
+  whiffPct             Float? @map("whiff_pct")
+
+  @@index([playerId])
+  @@map("pitcher_pitch_type_sessions")
+}
+
+// Raw per-pitch data from the pitcher's side of the same Trackman export
+// used for hitters — powers the pitcher heat map. Mirrors PitchEvent.
+model PitcherPitchEvent {
+  id            String      @id @default(cuid())
+  playerId      String      @map("player_id")
+  player        Player      @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  importBatchId String      @map("import_batch_id")
+  importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+  sessionDate   DateTime    @map("session_date")
+
+  plateX        Float   @map("plate_x")
+  plateZ        Float   @map("plate_z")
+  pitchType     String? @map("pitch_type")
+  pitchCall     String? @map("pitch_call")
+  playResult    String? @map("play_result")
+  batterSide    String? @map("batter_side")
+  velocity      Float?  @map("velocity")
+  spinRate      Float?  @map("spin_rate")
+  exitVelocity  Float?  @map("exit_velocity")
+  isSwing       Boolean @default(false) @map("is_swing")
+  isMiss        Boolean @default(false) @map("is_miss")
+  isChase       Boolean @default(false) @map("is_chase")
+  isInZone      Boolean @default(false) @map("is_in_zone")
+  isStrike      Boolean @default(false) @map("is_strike")
+
+  @@index([playerId])
+  @@map("pitcher_pitch_events")
 }
 
 // One-time profiles: entered once per player, editable anytime, not tied to

@@ -50,6 +50,19 @@ export async function setPlayerActive(playerId: string, active: boolean) {
 }
 
 /**
+ * Permanently deletes a player and everything tied to them (fall stats,
+ * CSV-derived data, profiles) via cascade. Mainly for cleaning up
+ * duplicates created by name inconsistencies across CSV uploads (e.g. a
+ * "Johnny Lemm" record that should have matched the existing "John Lemm").
+ */
+export async function deletePlayer(playerId: string) {
+  await requireAdmin();
+  await prisma.player.delete({ where: { id: playerId } });
+  revalidatePath("/admin/players");
+  redirect("/admin/players");
+}
+
+/**
  * Loads ROSTER_2026, matching each entry to an existing player by last name
  * (case-insensitive) so a player already auto-created from a Trackman
  * upload gets its jersey/position/class filled in rather than duplicated.

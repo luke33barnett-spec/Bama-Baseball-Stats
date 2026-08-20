@@ -3,39 +3,71 @@ import { prisma } from "@/lib/prisma";
 import { parseCsvRecords } from "@/lib/csv";
 import { defaultPasswordFor, generateLoginIdentifier, hashPassword } from "@/lib/players";
 import {
+  aggregatePitcherSession,
   aggregateSession,
   isBarrel,
   isInZone,
+  isStrike,
   isSwing,
   isWhiff,
+  parseTrackmanPitcherRow,
   parseTrackmanRow,
   totalBasesFor,
+  TrackmanPitcherRow,
   TrackmanRow,
 } from "@/lib/trackman";
 
-async function resolvePlayer(batterId: string, fullName: string): Promise<{ player: Player; created: boolean }> {
-  const byTrackmanId = await prisma.player.findUnique({ where: { trackmanId: batterId } });
-  if (byTrackmanId) return { player: byTrackmanId, created: false };
-
+async function resolveByName(fullName: string): Promise<Player | null> {
   const [lastNameRaw, firstNameRaw] = fullName.split(",").map((s) => s.trim());
   const lastName = lastNameRaw ?? fullName;
   const firstName = firstNameRaw ?? "";
 
-  const byName = await prisma.player.findFirst({
+  return prisma.player.findFirst({
     where: {
       lastName: { equals: lastName, mode: "insensitive" },
       firstName: { equals: firstName, mode: "insensitive" },
     },
   });
+}
+
+async function resolveBatter(batterId: string, fullName: string): Promise<{ player: Player; created: boolean }> {
+  const byTrackmanId = await prisma.player.findUnique({ where: { trackmanId: batterId } });
+  if (byTrackmanId) return { player: byTrackmanId, created: false };
+
+  const byName = await resolveByName(fullName);
   if (byName) {
     const updated = await prisma.player.update({ where: { id: byName.id }, data: { trackmanId: batterId } });
     return { player: updated, created: false };
   }
 
+  const [lastNameRaw, firstNameRaw] = fullName.split(",").map((s) => s.trim());
+  const lastName = lastNameRaw ?? fullName;
+  const firstName = firstNameRaw ?? "";
   const loginIdentifier = await generateLoginIdentifier(lastName, null);
   const passwordHash = await hashPassword(defaultPasswordFor(lastName));
   const created = await prisma.player.create({
     data: { firstName, lastName, trackmanId: batterId, loginIdentifier, passwordHash },
+  });
+  return { player: created, created: true };
+}
+
+async function resolvePitcher(pitcherId: string, fullName: string): Promise<{ player: Player; created: boolean }> {
+  const byTrackmanId = await prisma.player.findUnique({ where: { trackmanPitcherId: pitcherId } });
+  if (byTrackmanId) return { player: byTrackmanId, created: false };
+
+  const byName = await resolveByName(fullName);
+  if (byName) {
+    const updated = await prisma.player.update({ where: { id: byName.id }, data: { trackmanPitcherId: pitcherId } });
+    return { player: updated, created: false };
+  }
+
+  const [lastNameRaw, firstNameRaw] = fullName.split(",").map((s) => s.trim());
+  const lastName = lastNameRaw ?? fullName;
+  const firstName = firstNameRaw ?? "";
+  const loginIdentifier = await generateLoginIdentifier(lastName, null);
+  const passwordHash = await hashPassword(defaultPasswordFor(lastName));
+  const created = await prisma.player.create({
+    data: { firstName, lastName, trackmanPitcherId: pitcherId, loginIdentifier, passwordHash },
   });
   return { player: created, created: true };
 }
@@ -54,16 +86,15 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
   const { filename, csvText, uploadedBy } = params;
 
   const allRecords = parseCsvRecords(csvText);
-  const ourRows = allRecords
-    .map(parseTrackmanRow)
-    .filter((r): r is TrackmanRow => r !== null);
+  const hitterRows = allRecords.map(parseTrackmanRow).filter((r): r is TrackmanRow => r !== null);
+  const pitcherRows = allRecords.map(parseTrackmanPitcherRow).filter((r): r is TrackmanPitcherRow => r !== null);
 
   const batch = await prisma.importBatch.create({
     data: {
       dataType: "trackman_csv",
       sourceFilename: filename,
       uploadedBy: uploadedBy ?? null,
-      rowCount: ourRows.length,
+      rowCount: hitterRows.length + pitcherRows.length,
       status: "processed",
     },
   });
@@ -73,10 +104,10 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
   let warnings = 0;
 
   try {
-    const byBatter = groupBy(ourRows, (r) => r.batterId);
+    const byBatter = groupBy(hitterRows, (r) => r.batterId);
 
     for (const [batterId, batterRows] of byBatter) {
-      const { player, created } = await resolvePlayer(batterId, batterRows[0].batterName);
+      const { player, created } = await resolveBatter(batterId, batterRows[0].batterName);
       const label = `${player.firstName} ${player.lastName}`.trim();
       (created ? createdPlayers : matchedPlayers).add(label);
 
@@ -134,6 +165,58 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
         }
       }
     }
+
+    const byPitcher = groupBy(pitcherRows, (r) => r.pitcherId);
+
+    for (const [pitcherId, pRows] of byPitcher) {
+      const { player, created } = await resolvePitcher(pitcherId, pRows[0].pitcherName);
+      const label = `${player.firstName} ${player.lastName}`.trim();
+      (created ? createdPlayers : matchedPlayers).add(label);
+
+      const byDate = groupBy(pRows, (r) => r.date);
+
+      for (const [dateStr, dateRows] of byDate) {
+        const sessionDate = new Date(dateStr);
+        if (Number.isNaN(sessionDate.getTime())) {
+          warnings += dateRows.length;
+          continue;
+        }
+
+        const locatedRows = dateRows.filter((r) => r.plateSide !== null && r.plateHeight !== null);
+        warnings += dateRows.length - locatedRows.length;
+
+        if (locatedRows.length > 0) {
+          await prisma.pitcherPitchEvent.createMany({
+            data: locatedRows.map((r) => ({
+              playerId: player.id,
+              importBatchId: batch.id,
+              sessionDate,
+              plateX: r.plateSide!,
+              plateZ: r.plateHeight!,
+              pitchType: r.pitchType,
+              pitchCall: r.pitchCall,
+              playResult: r.playResult,
+              batterSide: r.batterSide,
+              velocity: r.velocity,
+              spinRate: r.spinRate,
+              exitVelocity: r.exitVelocity,
+              isSwing: isSwing(r.pitchCall),
+              isMiss: isWhiff(r.pitchCall),
+              isChase: isSwing(r.pitchCall) && !isInZone(r.plateSide, r.plateHeight),
+              isInZone: isInZone(r.plateSide, r.plateHeight),
+              isStrike: isStrike(r.pitchCall),
+            })),
+          });
+        }
+
+        const pitchTypeMetrics = aggregatePitcherSession(dateRows);
+        for (const metrics of pitchTypeMetrics) {
+          await prisma.pitcherPitchTypeSession.create({
+            data: { playerId: player.id, importBatchId: batch.id, sessionDate, ...metrics },
+          });
+        }
+      }
+    }
   } catch (err) {
     await prisma.importBatch.update({ where: { id: batch.id }, data: { status: "failed" } });
     throw err;
@@ -145,7 +228,7 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
 
   return {
     batchId: batch.id,
-    rowCount: ourRows.length,
+    rowCount: hitterRows.length + pitcherRows.length,
     warnings,
     playersMatched: [...matchedPlayers],
     playersCreated: [...createdPlayers],

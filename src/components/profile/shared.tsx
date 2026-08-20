@@ -1,0 +1,55 @@
+export function fmt(n: number | null | undefined, digits = 3): string {
+  if (n === null || n === undefined) return "-";
+  return n.toFixed(digits);
+}
+
+export function fmtDate(d: Date): string {
+  return new Date(d).toLocaleDateString();
+}
+
+export function SimpleTable<T extends { id: string }>({
+  rows,
+  columns,
+}: {
+  rows: T[];
+  columns: [keyof T | string, string, (row: T) => string][];
+}) {
+  return (
+    <table className="stats-table">
+      <thead>
+        <tr>
+          {columns.map(([key, label]) => (
+            <th key={String(key)}>{label}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id}>
+            {columns.map(([key, , render]) => (
+              <td key={String(key)}>{render(row)}</td>
+            ))}
+          </tr>
+        ))}
+        {rows.length === 0 && (
+          <tr>
+            <td colSpan={columns.length} className="empty-cell">
+              No data uploaded yet.
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  );
+}
+
+export function ProfileNotesForm({ action, initial }: { action: (formData: FormData) => Promise<void>; initial: string }) {
+  return (
+    <form action={action} className="form-grid" style={{ maxWidth: 480 }}>
+      <textarea className="input" name="notes" defaultValue={initial} rows={4} />
+      <button type="submit" className="btn btn-primary" style={{ width: 120 }}>
+        Save
+      </button>
+    </form>
+  );
+}

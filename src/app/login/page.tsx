@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Crest from "@/components/Crest";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -34,57 +35,67 @@ export default function LoginPage() {
   }
 
   return (
-    <main style={{ maxWidth: 360, margin: "80px auto", fontFamily: "system-ui, sans-serif" }}>
-      <h1>Bama Baseball Stats</h1>
+    <div className="auth-shell">
+      <div className="auth-card">
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 26 }}>
+          <Crest size={36} />
+          <div>
+            <div className="eyebrow">Alabama Baseball</div>
+            <h1 style={{ fontSize: 20 }}>Hitter &amp; Pitcher Stats</h1>
+          </div>
+        </div>
 
-      <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-        <button
-          type="button"
-          onClick={() => setType("player")}
-          style={{ fontWeight: type === "player" ? 700 : 400 }}
-        >
-          Player Login
-        </button>
-        <button
-          type="button"
-          onClick={() => setType("admin")}
-          style={{ fontWeight: type === "admin" ? 700 : 400 }}
-        >
-          Coach / Admin Login
-        </button>
-      </div>
+        <div className="auth-tabs">
+          <button
+            type="button"
+            className={`auth-tab ${type === "player" ? "active" : ""}`}
+            onClick={() => setType("player")}
+          >
+            Player Login
+          </button>
+          <button
+            type="button"
+            className={`auth-tab ${type === "admin" ? "active" : ""}`}
+            onClick={() => setType("admin")}
+          >
+            Coach / Admin
+          </button>
+        </div>
 
-      <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {type === "player" && (
-          <label>
-            Login ID (last name)
+        <form onSubmit={handleSubmit} className="form-grid">
+          {type === "player" && (
+            <label className="field">
+              Login ID (last name)
+              <input
+                className="input"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="e.g. smith"
+                required
+              />
+            </label>
+          )}
+
+          <label className="field">
+            Password
             <input
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="e.g. smith"
+              className="input"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               required
-              style={{ display: "block", width: "100%", padding: 8, marginTop: 4 }}
             />
           </label>
-        )}
 
-        <label>
-          Password
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            style={{ display: "block", width: "100%", padding: 8, marginTop: 4 }}
-          />
-        </label>
+          {error && (
+            <p style={{ color: "var(--danger)", fontSize: 13, fontWeight: 600 }}>{error}</p>
+          )}
 
-        {error && <p style={{ color: "crimson" }}>{error}</p>}
-
-        <button type="submit" disabled={loading} style={{ padding: 10 }}>
-          {loading ? "Signing in..." : "Sign in"}
-        </button>
-      </form>
-    </main>
+          <button type="submit" disabled={loading} className="btn btn-primary" style={{ marginTop: 4 }}>
+            {loading ? "Signing in..." : "Sign in"}
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }

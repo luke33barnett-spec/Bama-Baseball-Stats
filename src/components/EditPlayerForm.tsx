@@ -5,42 +5,41 @@ export default function EditPlayerForm({ player }: { player: Player }) {
   const action = updatePlayer.bind(null, player.id);
 
   return (
-    <form action={action} style={{ display: "grid", gap: 8, maxWidth: 400 }}>
-      <label>
+    <form action={action} className="form-grid" style={{ maxWidth: 400 }}>
+      <label className="field">
         Jersey number
-        <input
-          name="jerseyNumber"
-          type="number"
-          defaultValue={player.jerseyNumber ?? ""}
-          style={{ display: "block", width: "100%", padding: 6 }}
-        />
+        <input className="input" name="jerseyNumber" type="number" defaultValue={player.jerseyNumber ?? ""} />
       </label>
-      <label>
+      <label className="field">
         Class year
-        <input
-          name="classYear"
-          defaultValue={player.classYear ?? ""}
-          placeholder="Fr / So / Jr / Sr"
-          style={{ display: "block", width: "100%", padding: 6 }}
-        />
+        <input className="input" name="classYear" defaultValue={player.classYear ?? ""} placeholder="Fr / So / Jr / Sr" />
       </label>
-      <label>
+      <label className="field">
         Position
-        <input name="position" defaultValue={player.position ?? ""} style={{ display: "block", width: "100%", padding: 6 }} />
+        <input className="input" name="position" defaultValue={player.position ?? ""} />
       </label>
-      <label>
+      <label className="field">
         Trackman batter ID
         <input
+          className="input"
           name="trackmanId"
           defaultValue={player.trackmanId ?? ""}
-          placeholder="matches CSV uploads to this player"
-          style={{ display: "block", width: "100%", padding: 6 }}
+          placeholder="matches hitting CSV rows to this player"
         />
       </label>
-      <label>
-        <input type="checkbox" name="active" defaultChecked={player.active} /> Active
+      <label className="field">
+        Trackman pitcher ID
+        <input
+          className="input"
+          name="trackmanPitcherId"
+          defaultValue={player.trackmanPitcherId ?? ""}
+          placeholder="matches pitching CSV rows to this player"
+        />
       </label>
-      <button type="submit" style={{ padding: 8, marginTop: 8, width: 120 }}>
+      <span className="checkbox-field">
+        <input type="checkbox" name="active" defaultChecked={player.active} /> Active
+      </span>
+      <button type="submit" className="btn btn-primary" style={{ marginTop: 8, width: 120 }}>
         Save
       </button>
     </form>

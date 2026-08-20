@@ -212,3 +212,107 @@ export function aggregateSession(rows: TrackmanRow[]): SessionAggregate {
 
   return { pitchRates, exitData, batTracking };
 }
+
+export interface TrackmanPitcherRow {
+  date: string;
+  pitcherId: string;
+  pitcherName: string; // "Last, First"
+  pitchType: string | null;
+  pitchCall: string;
+  playResult: string | null;
+  plateSide: number | null;
+  plateHeight: number | null;
+  batterSide: string | null;
+  velocity: number | null;
+  spinRate: number | null;
+  inducedVertBreak: number | null;
+  horzBreak: number | null;
+  releaseHeight: number | null;
+  extension: number | null;
+  vaa: number | null;
+  exitVelocity: number | null;
+}
+
+export function parseTrackmanPitcherRow(record: Record<string, string>): TrackmanPitcherRow | null {
+  if (record["pitcherteam"] !== OUR_TEAM_CODE) return null;
+
+  const date = record["date"];
+  const pitcherId = record["pitcherid"];
+  const pitcherName = record["pitcher"];
+  const pitchCall = record["pitchcall"];
+  if (!date || !pitcherId || !pitcherName || !pitchCall) return null;
+
+  const taggedType = record["taggedpitchtype"];
+  const pitchType = taggedType && taggedType !== "Undefined" ? taggedType : record["autopitchtype"] || null;
+
+  return {
+    date,
+    pitcherId,
+    pitcherName,
+    pitchType,
+    pitchCall,
+    playResult: record["playresult"] && record["playresult"] !== "Undefined" ? record["playresult"] : null,
+    plateSide: num(record["platelocside"]),
+    plateHeight: num(record["platelocheight"]),
+    batterSide: record["batterside"] || null,
+    velocity: num(record["relspeed"]),
+    spinRate: num(record["spinrate"]),
+    inducedVertBreak: num(record["inducedvertbreak"]),
+    horzBreak: num(record["horzbreak"]),
+    releaseHeight: num(record["relheight"]),
+    extension: num(record["extension"]),
+    vaa: num(record["vertapprangle"]),
+    exitVelocity: num(record["exitspeed"]),
+  };
+}
+
+export function isStrike(pitchCall: string): boolean {
+  return pitchCall !== "BallCalled" && pitchCall !== "HitByPitch";
+}
+
+export interface PitchTypeMetrics {
+  pitchType: string;
+  usagePct: number;
+  velocityAvg: number | null;
+  spinRateAvg: number | null;
+  inducedVertBreakAvg: number | null;
+  horzBreakAvg: number | null;
+  releaseHeightAvg: number | null;
+  extensionAvg: number | null;
+  vaaAvg: number | null;
+  zonePct: number | null;
+  whiffPct: number | null;
+}
+
+/** Splits one pitcher's outing into per-pitch-type rows, matching a Trackman post-game "Pitch Metrics" table. */
+export function aggregatePitcherSession(rows: TrackmanPitcherRow[]): PitchTypeMetrics[] {
+  const totalPitches = rows.length;
+  if (totalPitches === 0) return [];
+
+  const byType = new Map<string, TrackmanPitcherRow[]>();
+  for (const row of rows) {
+    const type = row.pitchType ?? "Unknown";
+    if (!byType.has(type)) byType.set(type, []);
+    byType.get(type)!.push(row);
+  }
+
+  return [...byType.entries()].map(([pitchType, typeRows]) => {
+    const swings = typeRows.filter((r) => isSwing(r.pitchCall));
+    const whiffs = swings.filter((r) => isWhiff(r.pitchCall));
+    const inZone = typeRows.filter((r) => isInZone(r.plateSide, r.plateHeight));
+
+    return {
+      pitchType,
+      usagePct: round(typeRows.length / totalPitches),
+      velocityAvg: avg(typeRows.filter((r) => r.velocity !== null).map((r) => r.velocity!)),
+      spinRateAvg: avg(typeRows.filter((r) => r.spinRate !== null).map((r) => r.spinRate!), 0),
+      inducedVertBreakAvg: avg(typeRows.filter((r) => r.inducedVertBreak !== null).map((r) => r.inducedVertBreak!)),
+      horzBreakAvg: avg(typeRows.filter((r) => r.horzBreak !== null).map((r) => r.horzBreak!)),
+      releaseHeightAvg: avg(typeRows.filter((r) => r.releaseHeight !== null).map((r) => r.releaseHeight!)),
+      extensionAvg: avg(typeRows.filter((r) => r.extension !== null).map((r) => r.extension!)),
+      vaaAvg: avg(typeRows.filter((r) => r.vaa !== null).map((r) => r.vaa!)),
+      zonePct: round(inZone.length / typeRows.length),
+      whiffPct: swings.length > 0 ? round(whiffs.length / swings.length) : null,
+    };
+  });
+}

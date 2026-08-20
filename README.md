@@ -140,4 +140,13 @@ it.
 ## Deploy
 
 Any Next.js host works (e.g. Vercel) — point `DATABASE_URL` at a hosted
-Postgres instance and run `npx prisma migrate deploy` as part of the build.
+Postgres instance and run `npx prisma migrate deploy` as part of the build
+(already wired into `npm run build`).
+
+**On Neon (or anything else that pools connections):** also set `DIRECT_URL`
+to the *unpooled* connection string (no `-pooler` in the hostname — Neon's
+own dashboard shows both). `migrate deploy` takes a Postgres advisory lock
+that doesn't work reliably over a pooled connection and will fail with
+`P1002` (timed out acquiring the lock) if `DIRECT_URL` isn't set. The app's
+own runtime queries still go through `DATABASE_URL` (pooled, better for
+serverless) — only the CLI (`prisma.config.ts`) uses `DIRECT_URL`.

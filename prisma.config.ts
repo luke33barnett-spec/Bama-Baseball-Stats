@@ -9,7 +9,15 @@ export default defineConfig({
     path: "prisma/migrations",
     seed: "tsx prisma/seed.ts",
   },
+  // This url is only used by the Prisma CLI (generate/migrate/seed) — the
+  // running app never touches it, since src/lib/prisma.ts builds its own
+  // connection straight from DATABASE_URL via @prisma/adapter-pg. Deploying
+  // over Neon, `migrate deploy` needs the *unpooled* connection string here
+  // (DIRECT_URL) — its advisory lock can time out (P1002) over Neon's
+  // pooled DATABASE_URL, which the app should keep using for its own
+  // queries. Locally there's no pooler, so DIRECT_URL can just equal
+  // DATABASE_URL.
   datasource: {
-    url: process.env["DATABASE_URL"],
+    url: process.env["DIRECT_URL"] ?? process.env["DATABASE_URL"],
   },
 });

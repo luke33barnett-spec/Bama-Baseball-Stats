@@ -105,7 +105,7 @@ function toPct(raw: string | undefined): number | null {
 function parseReportDate(mmddyy: string): Date {
   const [mm, dd, yy] = mmddyy.split("/").map((s) => Number(s));
   const year = yy < 100 ? 2000 + yy : yy;
-  return new Date(year, mm - 1, dd);
+  return new Date(Date.UTC(year, mm - 1, dd));
 }
 
 function isNoiseLine(line: string): boolean {
@@ -161,8 +161,14 @@ function parsePitchMetricsBlock(lines: string[]): PitchMetricsBlock {
   return { pitchNames, numericValues };
 }
 
-export async function importPitcherReportPdf(params: { filename: string; buffer: Buffer; uploadedBy?: string }) {
-  const { filename, buffer, uploadedBy } = params;
+export async function importPitcherReportPdf(params: {
+  filename: string;
+  buffer: Buffer;
+  uploadedBy?: string;
+  opponentLabel?: string;
+  gameDate?: Date;
+}) {
+  const { filename, buffer, uploadedBy, opponentLabel, gameDate } = params;
 
   const parser = new PDFParse({ data: buffer });
   const rawText = normalize((await parser.getText()).text);
@@ -173,7 +179,8 @@ export async function importPitcherReportPdf(params: { filename: string; buffer:
     throw new Error("This doesn't look like a Trackman Post Game Pitcher report (couldn't find a player name/date header).");
   }
   const displayName = nameDateMatch[1].trim();
-  const sessionDate = parseReportDate(nameDateMatch[2]);
+  // The report's own date is used unless the admin supplied one explicitly.
+  const sessionDate = gameDate ?? parseReportDate(nameDateMatch[2]);
 
   const statLineIdx = lines.indexOf("Game Stat Line");
   const usageIdx = lines.indexOf("Usage", statLineIdx);
@@ -233,6 +240,7 @@ export async function importPitcherReportPdf(params: { filename: string; buffer:
     data: {
       dataType: "pitcher_report_pdf",
       sourceFilename: filename,
+      sourceFile: new Uint8Array(buffer),
       uploadedBy: uploadedBy ?? null,
       rowCount: pitchTypeMetrics.length,
       status: "processed",
@@ -261,9 +269,10 @@ export async function importPitcherReportPdf(params: { filename: string; buffer:
   await prisma.pitchingGameEntry.create({
     data: {
       playerId: player.id,
-      opponentLabel: `Imported PDF report (${nameDateMatch[2]})`,
+      opponentLabel: opponentLabel?.trim() || `Opponent unknown (PDF report, ${nameDateMatch[2]})`,
       gameDate: sessionDate,
       enteredBy: uploadedBy ?? null,
+      importBatchId: batch.id,
       outsRecorded,
       pitches,
       battersFaced,

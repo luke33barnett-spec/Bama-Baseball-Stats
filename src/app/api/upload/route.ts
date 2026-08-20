@@ -38,7 +38,10 @@ export async function POST(req: NextRequest) {
       installDOMMatrixPolyfill();
       const { importPitcherReportPdf } = await import("@/lib/importPitcherReportPdf");
       const buffer = Buffer.from(await file.arrayBuffer());
-      const result = await importPitcherReportPdf({ filename: file.name, buffer, uploadedBy: "admin" });
+      const opponentLabel = String(formData.get("opponentLabel") ?? "").trim() || undefined;
+      const gameDateRaw = String(formData.get("gameDate") ?? "").trim();
+      const gameDate = gameDateRaw ? new Date(gameDateRaw) : undefined;
+      const result = await importPitcherReportPdf({ filename: file.name, buffer, uploadedBy: "admin", opponentLabel, gameDate });
       return NextResponse.json({ ok: true, type: "pdf", ...result });
     }
 

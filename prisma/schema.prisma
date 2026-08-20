@@ -119,17 +119,22 @@ model ImportBatch {
   id             String         @id @default(cuid())
   dataType       ImportDataType @map("data_type")
   sourceFilename String         @map("source_filename")
+  // Raw file bytes, kept only for PDF uploads (small, infrequent, and
+  // there's no other extractable data — like a heat map — to fall back on,
+  // so the original report itself is worth being able to view later).
+  sourceFile     Bytes?         @map("source_file")
   uploadedBy     String?        @map("uploaded_by")
   uploadedAt     DateTime       @default(now()) @map("uploaded_at")
   rowCount       Int            @default(0) @map("row_count")
   status         ImportStatus   @default(processed)
 
-  pitchRates       HitterPitchRate[]
-  exitData         HitterExitData[]
-  batTracking      HitterBatTracking[]
-  pitchEvents      PitchEvent[]
-  pitcherPitchTypes  PitcherPitchTypeSession[]
-  pitcherPitchEvents PitcherPitchEvent[]
+  pitchRates          HitterPitchRate[]
+  exitData            HitterExitData[]
+  batTracking         HitterBatTracking[]
+  pitchEvents         PitchEvent[]
+  pitcherPitchTypes   PitcherPitchTypeSession[]
+  pitcherPitchEvents  PitcherPitchEvent[]
+  pitchingGameEntries PitchingGameEntry[]
 
   @@map("import_batches")
 }
@@ -219,14 +224,19 @@ model PitchEvent {
 // score line and ERA/WHIP get auto-calculated from it (with an override
 // toggle), the same pattern as AVG/OBP/etc. on the hitting side.
 model PitchingGameEntry {
-  id             String   @id @default(cuid())
-  playerId       String   @map("player_id")
-  player         Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
-  opponentLabel  String   @map("opponent_label")
-  gameDate       DateTime @map("game_date")
-  enteredBy      String?  @map("entered_by")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  id             String       @id @default(cuid())
+  playerId       String       @map("player_id")
+  player         Player       @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  opponentLabel  String       @map("opponent_label")
+  gameDate       DateTime     @map("game_date")
+  enteredBy      String?      @map("entered_by")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  // Set only when this entry came from a PDF report upload — lets the
+  // profile link back to the original file, since there's no other way to
+  // see e.g. the heat-map-equivalent scatter charts that format includes.
+  importBatchId  String?      @map("import_batch_id")
+  importBatch    ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
 
   // outsRecorded is the source of truth for IP (e.g. 6.1 IP = 19 outs);
   // displayed back as "whole.remainder" the way a box score writes it.

@@ -136,11 +136,12 @@ export default function PitchingSection({
                 <th>Zone%</th>
                 <th>Chase%</th>
                 <th>Whiff%</th>
+                <th>Report</th>
               </tr>
             </thead>
             <tbody>
               <tr className="totals-row">
-                <td colSpan={2}>Season to date</td>
+                <td colSpan={3}>Season to date</td>
                 <td>{fmtIP(totals.outs)}</td>
                 <td>{totals.hits}</td>
                 <td>{totals.doublesAllowed}</td>
@@ -184,11 +185,18 @@ export default function PitchingSection({
                   <td>{fmt(e.zonePct)}</td>
                   <td>{fmt(e.chasePct)}</td>
                   <td>{fmt(e.whiffPct)}</td>
+                  <td>
+                    {e.importBatchId && (
+                      <a href={`/api/pdf-reports/${e.importBatchId}`} target="_blank" rel="noopener noreferrer">
+                        View PDF
+                      </a>
+                    )}
+                  </td>
                 </tr>
               ))}
               {pitchingGameEntries.length === 0 && (
                 <tr>
-                  <td colSpan={21} className="empty-cell">
+                  <td colSpan={22} className="empty-cell">
                     No entries yet.
                   </td>
                 </tr>

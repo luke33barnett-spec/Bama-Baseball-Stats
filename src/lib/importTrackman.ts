@@ -17,17 +17,31 @@ import {
   TrackmanRow,
 } from "@/lib/trackman";
 
+/**
+ * Matches a CSV "Last, First" name to an existing player, tolerating a
+ * first-name spelling mismatch (a CSV's "Johnny" vs the roster's "John")
+ * so it doesn't create a duplicate. Tries an exact first+last match first;
+ * if that misses, falls back to last name alone — but only when the last
+ * name is unique on the roster, so two unrelated players who happen to
+ * share a last name (e.g. two Smiths) never get silently merged.
+ */
 async function resolveByName(fullName: string): Promise<Player | null> {
   const [lastNameRaw, firstNameRaw] = fullName.split(",").map((s) => s.trim());
   const lastName = lastNameRaw ?? fullName;
   const firstName = firstNameRaw ?? "";
 
-  return prisma.player.findFirst({
+  const exact = await prisma.player.findFirst({
     where: {
       lastName: { equals: lastName, mode: "insensitive" },
       firstName: { equals: firstName, mode: "insensitive" },
     },
   });
+  if (exact) return exact;
+
+  const sameLastName = await prisma.player.findMany({
+    where: { lastName: { equals: lastName, mode: "insensitive" } },
+  });
+  return sameLastName.length === 1 ? sameLastName[0] : null;
 }
 
 async function resolveBatter(batterId: string, fullName: string): Promise<{ player: Player; created: boolean }> {

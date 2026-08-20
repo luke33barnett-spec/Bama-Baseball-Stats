@@ -10,22 +10,64 @@ import { computePitchingRates, inningsToOuts } from "@/lib/pitchingStats";
  * table, one row per pitch type). There's no plate_x/z in this format, so
  * it can't feed the heat map the way a Trackman CSV export can.
  *
+ * Deliberately uses only pdf-parse's getText() (plain text layer), not
+ * getTable(). getTable() goes through pdfjs-dist's rendering/geometry code,
+ * which needs a browser DOMMatrix that plain Node doesn't provide — that
+ * crashed in production ("DOMMatrix is not defined") even though it worked
+ * in every environment this was tested in locally, which made it
+ * unreliable enough to avoid rather than chase further. getText() is pure
+ * text-layer extraction with no rendering involved, confirmed to work
+ * everywhere.
+ *
  * Layout notes (reverse-engineered from two sample reports, Fay/Heiberger):
- * - pdf-parse's getTable() finds two single-column tables on page 1: one
- *   row of labels then one row of values for the Game Stat Line, and the
- *   same shape for Pitch Metrics — except the Pitch Metrics *value* row
- *   packs everything together: N pitch-type names, then 3N row labels
- *   (Current/Season/Difference per pitch type), then 13*3N numbers laid
- *   out column-major across 13 metric columns (Both%, LHH%, RHH%,
- *   Velocity, Spin, Ind.VB, H.Break, Rel Ht., Exten., Tilt, VAA, Zone,
- *   Whiff). Total token count is always 43*N, which is how N gets
- *   recovered without needing to count pitch-type names directly.
- * - Only the "Current" (this outing) rows are used; Season/Difference are
- *   ignored since the app computes its own season-to-date from all
- *   entries.
+ * - The Game Stat Line section is a clean, fixed-order alternation of
+ *   label/value lines: IP, Pitches, BF, Hits, Strikeouts, Walks, Runs,
+ *   f~Strike, FPS-Out, A3P, A3P-Out, then a trailing unlabeled "Usage"
+ *   with no value.
+ * - The Pitch Metrics section is messier: pdf-parse emits text nodes in
+ *   the PDF's internal drawing order, not reading order, so column-header
+ *   words (Pitch, Usages, Time, "Pitch Metrics", Both, Results, LHH, RHH,
+ *   Velocity, Spin, Ind. VB, H.Break, Rel Ht., Exten., Tilt, VAA, Zone,
+ *   Whiff) end up interleaved with the pitch-type names — and *how* they
+ *   interleave differs between reports (confirmed: Fay's report keeps them
+ *   together in one block; Heiberger's splits Zone/Whiff away into the
+ *   Current/Season/Difference label run instead). The actual numeric data
+ *   block, however, is reliably clean and contiguous in both samples: N
+ *   pitch types x 3 rows (Current/Season/Difference) x 13 metric columns
+ *   (Both%, LHH%, RHH%, Velocity, Spin, Ind.VB, H.Break, Rel Ht., Exten.,
+ *   Tilt, VAA, Zone%, Whiff%), laid out column-major.
+ * - So rather than assume a fixed position for where pitch names end and
+ *   numbers begin, every line gets classified: known header vocabulary (or
+ *   a Current/Season/Difference label) is discarded, a number/percentage
+ *   is collected as data, and anything else encountered before the first
+ *   number is taken as a pitch-type name. Only the "Current" (this outing)
+ *   rows are used; Season/Difference are ignored since the app computes
+ *   its own season-to-date from all entries.
  * - The report has no earned-vs-unearned run split, so earnedRuns is set
  *   equal to runs — a documented assumption, editable later if wrong.
  */
+
+const HEADER_VOCAB = new Set([
+  "Pitch",
+  "Usages",
+  "Time",
+  "Pitch Metrics",
+  "Both",
+  "Results",
+  "LHH",
+  "RHH",
+  "Velocity",
+  "Spin",
+  "Ind. VB",
+  "H.Break",
+  "Rel Ht.",
+  "Exten.",
+  "Tilt",
+  "VAA",
+  "Zone",
+  "Whiff",
+]);
+const ROW_LABELS = new Set(["Current", "Season", "Difference"]);
 
 const PITCH_METRIC_COLUMNS = [
   "both",
@@ -66,36 +108,86 @@ function parseReportDate(mmddyy: string): Date {
   return new Date(year, mm - 1, dd);
 }
 
-function findTableByHeaderPrefix(pages: { tables: string[][][] }[], prefix: string): string[][] | null {
-  for (const page of pages) {
-    for (const table of page.tables ?? []) {
-      if (table[0]?.[0]?.startsWith(prefix)) return table;
+function isNoiseLine(line: string): boolean {
+  const parts = line
+    .split("\t")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return true;
+  return parts.every((p) => HEADER_VOCAB.has(p) || ROW_LABELS.has(p));
+}
+
+function isNumericLine(line: string): boolean {
+  const normalized = normalize(line).trim();
+  // A plain number/percentage, or the Tilt column's clock-face format
+  // (e.g. "1:30", "-00:15") — Tilt itself isn't extracted, but its values
+  // still need to count as data to keep the other columns' positions
+  // aligned in the flat, column-major value array.
+  return /^-?\d+(\.\d+)?%?$/.test(normalized) || /^[+-]?\d{1,2}:\d{2}$/.test(normalized);
+}
+
+interface PitchMetricsBlock {
+  pitchNames: string[];
+  numericValues: string[];
+}
+
+/** Classifies each line as noise, a pitch-type name, or numeric data — see file header for why. */
+function parsePitchMetricsBlock(lines: string[]): PitchMetricsBlock {
+  const pitchNames: string[] = [];
+  const numericValues: string[] = [];
+  let collectingNumbers = false;
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    if (isNumericLine(line)) {
+      collectingNumbers = true;
+      numericValues.push(line);
+      continue;
     }
+
+    if (isNoiseLine(line)) continue;
+
+    if (!collectingNumbers) {
+      pitchNames.push(line);
+    }
+    // A non-noise, non-numeric line encountered *after* numbers have
+    // started (e.g. the trailing "<Name> - Post Game Pitcher" line, or
+    // page-2 content) ends this block.
+    else break;
   }
-  return null;
+
+  return { pitchNames, numericValues };
 }
 
 export async function importPitcherReportPdf(params: { filename: string; buffer: Buffer; uploadedBy?: string }) {
   const { filename, buffer, uploadedBy } = params;
 
   const parser = new PDFParse({ data: buffer });
-  const text = normalize((await parser.getText()).text);
-  const tableResult = await parser.getTable();
+  const rawText = normalize((await parser.getText()).text);
+  const lines = rawText.split("\n").map((l) => l.trim());
 
-  const nameDateMatch = text.match(/([A-Za-z.'\- ]+?)\s*-\s*Post Game Pitcher\s*Date:\s*(\d{1,2}\/\d{1,2}\/\d{2,4})/);
+  const nameDateMatch = rawText.match(/([A-Za-z.'\- ]+?)\s*-\s*Post Game Pitcher\s*Date:\s*(\d{1,2}\/\d{1,2}\/\d{2,4})/);
   if (!nameDateMatch) {
     throw new Error("This doesn't look like a Trackman Post Game Pitcher report (couldn't find a player name/date header).");
   }
   const displayName = nameDateMatch[1].trim();
   const sessionDate = parseReportDate(nameDateMatch[2]);
 
-  const statLineTable = findTableByHeaderPrefix(tableResult.pages, "Game Stat Line");
-  const pitchMetricsTable = findTableByHeaderPrefix(tableResult.pages, "Pitch\nUsages");
-  if (!statLineTable || !pitchMetricsTable) {
-    throw new Error("Could not find the Game Stat Line / Pitch Metrics tables in this PDF.");
+  const statLineIdx = lines.indexOf("Game Stat Line");
+  const usageIdx = lines.indexOf("Usage", statLineIdx);
+  if (statLineIdx === -1 || usageIdx === -1 || usageIdx <= statLineIdx) {
+    throw new Error("Could not find the Game Stat Line section in this PDF.");
+  }
+  // Fixed order: IP, Pitches, BF, Hits, Strikeouts, Walks, Runs, then three
+  // percentage columns not stored here — see file header.
+  const statValues = lines.slice(statLineIdx + 1, usageIdx).filter((_, i) => i % 2 === 1);
+  const [ipStr, pitchesStr, bfStr, hitsStr, strikeoutsStr, walksStr, runsStr] = statValues;
+  if (!ipStr) {
+    throw new Error("Game Stat Line section in this PDF didn't match the expected layout.");
   }
 
-  const [ipStr, pitchesStr, bfStr, hitsStr, strikeoutsStr, walksStr, runsStr] = statLineTable[1][0].split("\n");
   const [ipWhole, ipPartial] = ipStr.split(".").map((s) => Number(s) || 0);
   const outsRecorded = inningsToOuts(ipWhole, ipPartial);
   const pitches = toNum(pitchesStr);
@@ -106,16 +198,17 @@ export async function importPitcherReportPdf(params: { filename: string; buffer:
   const runs = toNum(runsStr) ?? 0;
   const earnedRuns = runs; // no earned/unearned split in this report format
 
-  const dataTokens = pitchMetricsTable[1][0].split("\n");
-  const pitchTypeCount = dataTokens.length / 43;
-  if (!Number.isInteger(pitchTypeCount) || pitchTypeCount <= 0) {
-    throw new Error("Pitch Metrics table in this PDF didn't match the expected layout — can't parse pitch-type rows.");
-  }
-
-  const pitchNames = dataTokens.slice(0, pitchTypeCount);
-  const numericValues = dataTokens.slice(4 * pitchTypeCount);
+  const { pitchNames, numericValues } = parsePitchMetricsBlock(lines.slice(usageIdx + 1));
+  const pitchTypeCount = pitchNames.length;
   const rowsPerPitch = 3; // Current, Season, Difference
   const totalRows = pitchTypeCount * rowsPerPitch;
+
+  if (pitchTypeCount === 0 || numericValues.length !== PITCH_METRIC_COLUMNS.length * totalRows) {
+    throw new Error(
+      `Pitch Metrics section in this PDF didn't match the expected layout (found ${pitchTypeCount} pitch type(s), ${numericValues.length} numbers, expected ${PITCH_METRIC_COLUMNS.length * totalRows}).`
+    );
+  }
+
   const valueAt = (columnIndex: number, rowIndex: number) => numericValues[columnIndex * totalRows + rowIndex];
 
   const pitchTypeMetrics = Array.from({ length: pitchTypeCount }, (_, p) => {

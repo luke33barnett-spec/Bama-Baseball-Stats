@@ -201,6 +201,7 @@ model PitchEvent {
   pitchType     String? @map("pitch_type")
   pitchCall     String? @map("pitch_call")
   playResult    String? @map("play_result")
+  pitcherThrows String? @map("pitcher_throws")
   exitVelocity  Float?  @map("exit_velocity")
   launchAngle   Float?  @map("launch_angle")
   isSwing       Boolean @default(false) @map("is_swing")

@@ -79,6 +79,7 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
               pitchType: r.pitchType,
               pitchCall: r.pitchCall,
               playResult: r.playResult,
+              pitcherThrows: r.pitcherThrows,
               exitVelocity: r.exitVelocity,
               launchAngle: r.launchAngle,
               isSwing: isSwing(r.pitchCall),

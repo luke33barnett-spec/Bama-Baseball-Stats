@@ -33,6 +33,7 @@ export interface TrackmanRow {
   batSpeed: number | null;
   attackAngle: number | null;
   horizontalAttackAngle: number | null;
+  pitcherThrows: string | null; // "Left" / "Right" — the opposing pitcher's handedness
 }
 
 function num(raw: string | undefined): number | null {
@@ -67,6 +68,7 @@ export function parseTrackmanRow(record: Record<string, string>): TrackmanRow | 
     batSpeed: num(record["batspeed"]),
     attackAngle: num(record["verticalattackangle"]),
     horizontalAttackAngle: num(record["horizontalattackangle"]),
+    pitcherThrows: record["pitcherthrows"] || null,
   };
 }
 

@@ -10,6 +10,7 @@ export interface HeatMapPoint {
   pitchType: string | null;
   pitchCall: string | null;
   playResult: string | null;
+  opponentHand: "L" | "R" | null; // hitting: pitcher's throwing hand; pitching: batter's side
   isSwing: boolean;
   isMiss: boolean;
   isBarrel?: boolean;
@@ -45,16 +46,28 @@ function dotColor(p: HeatMapPoint): string {
   return "#16a34a"; // contact
 }
 
-export default function HeatMap({ pitches }: { pitches: HeatMapPoint[] }) {
+export default function HeatMap({
+  pitches,
+  handLabels = { L: "vs LHP", R: "vs RHP" },
+}: {
+  pitches: HeatMapPoint[];
+  /** Labels for the handedness filter chips — e.g. {L: "vs LHH", R: "vs RHH"} on a pitcher's page. */
+  handLabels?: { L: string; R: string };
+}) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [pitchTypeFilter, setPitchTypeFilter] = useState<string | null>(null);
+  const [handFilter, setHandFilter] = useState<"L" | "R" | null>(null);
 
   const pitchTypes = useMemo(() => {
     const types = new Set(pitches.map((p) => p.pitchType).filter((t): t is string => !!t));
     return [...types].sort();
   }, [pitches]);
 
-  const visible = pitchTypeFilter ? pitches.filter((p) => p.pitchType === pitchTypeFilter) : pitches;
+  const hasHandData = useMemo(() => pitches.some((p) => p.opponentHand !== null), [pitches]);
+
+  const visible = pitches.filter(
+    (p) => (!pitchTypeFilter || p.pitchType === pitchTypeFilter) && (!handFilter || p.opponentHand === handFilter)
+  );
   const active = pitches.find((p) => p.id === activeId) ?? null;
 
   const zoneX0 = toX(-ZONE_SIDE);
@@ -65,12 +78,23 @@ export default function HeatMap({ pitches }: { pitches: HeatMapPoint[] }) {
   return (
     <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
       <div>
-        {pitchTypes.length > 1 && (
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-            <FilterChip label="All" active={pitchTypeFilter === null} onClick={() => setPitchTypeFilter(null)} />
-            {pitchTypes.map((t) => (
-              <FilterChip key={t} label={t} active={pitchTypeFilter === t} onClick={() => setPitchTypeFilter(t)} />
-            ))}
+        {(pitchTypes.length > 1 || hasHandData) && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 8 }}>
+            {pitchTypes.length > 1 && (
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <FilterChip label="All pitches" active={pitchTypeFilter === null} onClick={() => setPitchTypeFilter(null)} />
+                {pitchTypes.map((t) => (
+                  <FilterChip key={t} label={t} active={pitchTypeFilter === t} onClick={() => setPitchTypeFilter(t)} />
+                ))}
+              </div>
+            )}
+            {hasHandData && (
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <FilterChip label="Both hands" active={handFilter === null} onClick={() => setHandFilter(null)} />
+                <FilterChip label={handLabels.L} active={handFilter === "L"} onClick={() => setHandFilter("L")} />
+                <FilterChip label={handLabels.R} active={handFilter === "R"} onClick={() => setHandFilter("R")} />
+              </div>
+            )}
           </div>
         )}
 

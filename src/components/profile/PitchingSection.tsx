@@ -2,7 +2,7 @@ import { PitchingGameEntry, PitcherPitchTypeSession, PitcherPitchEvent } from "@
 import { computePitchingRates, outsToInnings } from "@/lib/pitchingStats";
 import { addPitchingGameEntry } from "@/app/admin/players/[id]/actions";
 import HeatMap, { HeatMapPoint } from "@/components/HeatMap";
-import { fmt, fmtDate, SimpleTable } from "@/components/profile/shared";
+import { fmt, fmtDate, normalizeHand, SimpleTable } from "@/components/profile/shared";
 
 function fmtIP(outs: number): string {
   return outsToInnings(outs).toFixed(1);
@@ -93,6 +93,7 @@ export default function PitchingSection({
     pitchType: p.pitchType,
     pitchCall: p.pitchCall,
     playResult: p.playResult,
+    opponentHand: normalizeHand(p.batterSide),
     isSwing: p.isSwing,
     isMiss: p.isMiss,
     detail: [
@@ -328,7 +329,7 @@ export default function PitchingSection({
           {pitcherPitchEvents.length} pitches.
         </p>
         {heatMapPoints.length > 0 ? (
-          <HeatMap pitches={heatMapPoints} />
+          <HeatMap pitches={heatMapPoints} handLabels={{ L: "vs LHH", R: "vs RHH" }} />
         ) : (
           <p className="muted">No pitch data uploaded yet.</p>
         )}

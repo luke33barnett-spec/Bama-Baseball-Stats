@@ -106,26 +106,48 @@ create a duplicate), and only creates a new player when neither matches.
 
 A Trackman "Post Game Pitcher" PDF report — a per-outing summary, not a raw
 pitch log — can be uploaded through the same "Import Trackman Data" form
-(`src/lib/importPitcherReportPdf.ts`, using `pdf-parse`'s table extraction).
-It fills in one `pitching_game_entries` row (the game stat line) and one
-`pitcher_pitch_type_sessions` row per pitch type (the report's "Current"
-metrics — Season/Difference are ignored since the app computes its own
-season-to-date). It has no pitch-location data, so it can't feed the heat
-map the way a CSV export can. The report doesn't distinguish earned from
-unearned runs, so earned runs are set equal to total runs allowed — a
-documented assumption, worth checking if a game had an error-driven run.
+(`src/lib/importPitcherReportPdf.ts`). It fills in one `pitching_game_entries`
+row (the game stat line) and one `pitcher_pitch_type_sessions` row per pitch
+type (the report's "Current" metrics — Season/Difference are ignored since
+the app computes its own season-to-date). It has no pitch-location data, so
+it can't feed the heat map the way a CSV export can. The report doesn't
+distinguish earned from unearned runs, so earned runs are set equal to total
+runs allowed — a documented assumption, worth checking if a game had an
+error-driven run.
 
-`pdf-parse` needs `serverExternalPackages: ["pdf-parse"]` in `next.config.ts`
-(already set) so Next doesn't bundle its worker script in a way that breaks
-its own runtime file resolution.
+This deliberately uses only `pdf-parse`'s `getText()` (the plain text
+layer), never `getTable()`. `getTable()` goes through `pdfjs-dist`'s
+rendering/geometry internals, which need a browser `DOMMatrix` that Node
+doesn't provide — that crashed in production (`DOMMatrix is not defined`)
+even though it worked in every environment tested locally, which made it
+unreliable enough to avoid rather than keep chasing. `getText()`'s raw
+output isn't naturally table-shaped (column-header words end up interleaved
+with the data, and *how* they interleave differs between reports), so the
+parser classifies each line — known header vocabulary or a
+Current/Season/Difference label gets discarded, a number is collected as
+data, and anything else before the first number is a pitch-type name —
+which is fine, since the actual numeric block itself is always clean and
+contiguous. Full reasoning is in the file's top comment.
+
+`pdf-parse` needs `serverExternalPackages: ["pdf-parse", "pdfjs-dist"]` in
+`next.config.ts` (already set) so Next doesn't bundle its worker script in a
+way that breaks its own runtime file resolution. The route also loads
+`importPitcherReportPdf` (and therefore `pdf-parse`) via a *dynamic* import
+inside the PDF branch of `/api/upload`, not a static top-level import — if
+that library ever fails to load in some environment, only a PDF upload
+fails (with a real error), instead of crashing the whole route (which would
+otherwise take plain CSV uploads down with it, since they'd load the same
+broken module just by hitting the same file).
 
 ## Heat maps
 
 Both the hitting and pitching profile sections render an interactive heat map
 (`src/components/HeatMap.tsx`, a client component) — hover or click a pitch
 for its date, pitch type, call/result, and detail (velocity/spin/exit velo as
-available), with a pitch-type filter when a player has more than one type on
-record.
+available). Filterable by pitch type when a player has more than one type on
+record, and by the opponent's handedness (vs LHP/RHP on a hitter's heat map,
+using `pitch_events.pitcher_throws`; vs LHH/RHH on a pitcher's, using
+`pitcher_pitch_events.batter_side`) when that data is present.
 
 ## Deleting a player
 

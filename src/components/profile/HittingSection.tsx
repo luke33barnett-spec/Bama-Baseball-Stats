@@ -2,7 +2,7 @@ import { FallStatEntry, HitterPitchRate, HitterExitData, HitterBatTracking, Pitc
 import { computeRates } from "@/lib/fallStats";
 import { addFallStatEntry } from "@/app/admin/players/[id]/actions";
 import HeatMap, { HeatMapPoint } from "@/components/HeatMap";
-import { fmt, fmtDate, SimpleTable } from "@/components/profile/shared";
+import { fmt, fmtDate, normalizeHand, SimpleTable } from "@/components/profile/shared";
 
 export default function HittingSection({
   playerId,
@@ -50,6 +50,7 @@ export default function HittingSection({
     pitchType: p.pitchType,
     pitchCall: p.pitchCall,
     playResult: p.playResult,
+    opponentHand: normalizeHand(p.pitcherThrows),
     isSwing: p.isSwing,
     isMiss: p.isMiss,
     isBarrel: p.isBarrel,

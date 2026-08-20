@@ -235,8 +235,12 @@ model PitchingGameEntry {
   // Set only when this entry came from a PDF report upload — lets the
   // profile link back to the original file, since there's no other way to
   // see e.g. the heat-map-equivalent scatter charts that format includes.
+  // Cascades on delete (unlike most importBatch relations, which just null
+  // it out) because deleting a PDF upload is how an admin retracts the
+  // outing it created (e.g. a duplicate re-upload) — a manually-entered
+  // outing always has importBatchId null, so it's never affected.
   importBatchId  String?      @map("import_batch_id")
-  importBatch    ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  importBatch    ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
 
   // outsRecorded is the source of truth for IP (e.g. 6.1 IP = 19 outs);
   // displayed back as "whole.remainder" the way a box score writes it.

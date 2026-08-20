@@ -3,10 +3,24 @@ import { prisma } from "@/lib/prisma";
 import { createPlayer } from "./actions";
 import CsvUploadForm from "@/components/CsvUploadForm";
 import ImportRosterButton from "@/components/ImportRosterButton";
+import DeleteUploadButton from "@/components/DeleteUploadButton";
+
+const DATA_TYPE_LABEL: Record<string, string> = {
+  trackman_csv: "Trackman CSV",
+  pitcher_report_pdf: "PDF report",
+};
 
 export default async function PlayersPage() {
   const players = await prisma.player.findMany({
     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+  });
+
+  const uploads = await prisma.importBatch.findMany({
+    orderBy: { uploadedAt: "desc" },
+    take: 30,
+    include: {
+      pitchingGameEntries: { select: { player: { select: { firstName: true, lastName: true } } }, take: 1 },
+    },
   });
 
   return (
@@ -94,6 +108,53 @@ export default async function PlayersPage() {
         <div style={{ display: "grid", gap: 16 }}>
           <ImportRosterButton />
           <CsvUploadForm />
+        </div>
+      </div>
+
+      <div className="card card-section">
+        <h2>Recent Uploads</h2>
+        <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
+          Deleting an upload removes the stats it created (for a PDF report, that&apos;s the whole game log entry
+          — useful for a duplicate re-upload).
+        </p>
+        <div className="table-wrap">
+          <table className="stats-table">
+            <thead>
+              <tr>
+                <th>File</th>
+                <th>Type</th>
+                <th>Uploaded</th>
+                <th>Player</th>
+                <th>Rows</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {uploads.map((u) => (
+                <tr key={u.id}>
+                  <td>{u.sourceFilename}</td>
+                  <td>{DATA_TYPE_LABEL[u.dataType] ?? u.dataType}</td>
+                  <td>{u.uploadedAt.toLocaleString()}</td>
+                  <td>
+                    {u.pitchingGameEntries[0]
+                      ? `${u.pitchingGameEntries[0].player.firstName} ${u.pitchingGameEntries[0].player.lastName}`
+                      : "-"}
+                  </td>
+                  <td>{u.rowCount}</td>
+                  <td>
+                    <DeleteUploadButton batchId={u.id} label={u.sourceFilename} />
+                  </td>
+                </tr>
+              ))}
+              {uploads.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="empty-cell">
+                    No uploads yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

@@ -63,6 +63,17 @@ export async function deletePlayer(playerId: string) {
 }
 
 /**
+ * Permanently deletes an upload (CSV or PDF) and everything it produced —
+ * pitch events, pitch-type sessions, and (for a PDF report) the game log
+ * entry it created — via cascade. Mainly for a duplicate re-upload.
+ */
+export async function deleteImportBatch(batchId: string) {
+  await requireAdmin();
+  await prisma.importBatch.delete({ where: { id: batchId } });
+  revalidatePath("/admin/players");
+}
+
+/**
  * Loads ROSTER_2026, matching each entry to an existing player. Jersey
  * number is checked first — it's unambiguous and unaffected by a name
  * transcription fix, so if a name gets corrected here later, re-running

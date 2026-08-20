@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { importTrackmanCsv } from "@/lib/importTrackman";
-import { importPitcherReportPdf } from "@/lib/importPitcherReportPdf";
 
 // PDF table extraction (pdfjs parsing) can take a few seconds, especially on
 // a cold serverless start — Vercel's default function timeout (10s on
@@ -25,6 +24,13 @@ export async function POST(req: NextRequest) {
 
   try {
     if (isPdf) {
+      // Loaded on demand, not at module scope: pdf-parse pulls in pdfjs-dist,
+      // which is heavy and worker-file-sensitive. If it ever fails to load
+      // in a given deployment, a dynamic import here fails *this request*
+      // inside the try/catch below — a top-level import would instead crash
+      // the whole route module, taking every request (including plain CSV
+      // uploads, which never need this library) down with it.
+      const { importPitcherReportPdf } = await import("@/lib/importPitcherReportPdf");
       const buffer = Buffer.from(await file.arrayBuffer());
       const result = await importPitcherReportPdf({ filename: file.name, buffer, uploadedBy: "admin" });
       return NextResponse.json({ ok: true, type: "pdf", ...result });
@@ -34,6 +40,7 @@ export async function POST(req: NextRequest) {
     const result = await importTrackmanCsv({ filename: file.name, csvText, uploadedBy: "admin" });
     return NextResponse.json({ ok: true, type: "csv", ...result });
   } catch (err) {
+    console.error("Upload import failed:", err);
     return NextResponse.json({ error: err instanceof Error ? err.message : "Import failed" }, { status: 500 });
   }
 }

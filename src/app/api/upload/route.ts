@@ -30,6 +30,12 @@ export async function POST(req: NextRequest) {
       // inside the try/catch below — a top-level import would instead crash
       // the whole route module, taking every request (including plain CSV
       // uploads, which never need this library) down with it.
+      //
+      // The polyfill install has to happen *before* pdf-parse's own import
+      // resolves, since pdfjs-dist references DOMMatrix at module load time
+      // in some serverless runtimes.
+      const { installDOMMatrixPolyfill } = await import("@/lib/domMatrixPolyfill");
+      installDOMMatrixPolyfill();
       const { importPitcherReportPdf } = await import("@/lib/importPitcherReportPdf");
       const buffer = Buffer.from(await file.arrayBuffer());
       const result = await importPitcherReportPdf({ filename: file.name, buffer, uploadedBy: "admin" });

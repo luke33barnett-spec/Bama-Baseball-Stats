@@ -3,12 +3,23 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-interface ImportResult {
+interface CsvImportResult {
+  type: "csv";
   rowCount: number;
   warnings: number;
   playersMatched: string[];
   playersCreated: string[];
 }
+
+interface PdfImportResult {
+  type: "pdf";
+  playerName: string;
+  playerCreated: boolean;
+  pitchTypesImported: number;
+  note: string;
+}
+
+type ImportResult = CsvImportResult | PdfImportResult;
 
 export default function CsvUploadForm() {
   const router = useRouter();
@@ -49,19 +60,21 @@ export default function CsvUploadForm() {
       onSubmit={handleSubmit}
       style={{ border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 16, maxWidth: 480 }}
     >
-      <p style={{ fontWeight: 700, marginBottom: 6 }}>Import Trackman CSV</p>
+      <p style={{ fontWeight: 700, marginBottom: 6 }}>Import Trackman Data</p>
       <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
-        One pitch-by-pitch export covers everything for both hitters and pitchers. Players are matched by name
-        automatically and linked for future uploads; unrecognized names get a new player record created.
+        A pitch-by-pitch CSV export covers everything for both hitters and pitchers. A "Post Game Pitcher" PDF report
+        also works — it has no pitch-location data (so no heat map from it), but does fill in the pitching game log
+        and pitch metrics. Players are matched by name automatically and linked for future uploads; unrecognized
+        names get a new player record created.
       </p>
-      <input type="file" name="file" accept=".csv" required />
+      <input type="file" name="file" accept=".csv,.pdf" required />
       <button type="submit" disabled={busy} className="btn btn-sm" style={{ display: "block", marginTop: 10 }}>
-        {busy ? "Uploading..." : "Upload CSV"}
+        {busy ? "Uploading..." : "Upload File"}
       </button>
 
       {error && <p style={{ color: "var(--danger)", fontSize: 13, marginTop: 8 }}>{error}</p>}
 
-      {result && (
+      {result?.type === "csv" && (
         <div style={{ fontSize: 13, marginTop: 12 }}>
           <p>
             Imported {result.rowCount} pitches{result.warnings ? ` (${result.warnings} skipped)` : ""}.
@@ -73,6 +86,17 @@ export default function CsvUploadForm() {
               the Players page.
             </p>
           )}
+        </div>
+      )}
+
+      {result?.type === "pdf" && (
+        <div style={{ fontSize: 13, marginTop: 12 }}>
+          <p>
+            Imported outing for {result.playerName}
+            {result.playerCreated ? " (new player created)" : ""} — {result.pitchTypesImported} pitch type
+            {result.pitchTypesImported === 1 ? "" : "s"}.
+          </p>
+          <p className="muted">{result.note}</p>
         </div>
       )}
     </form>

@@ -3,9 +3,11 @@
 Hitter and pitcher profile app. Fall Stats and a pitching game log (manual
 entry, both with auto-calculated rate stats), Trackman v3 CSV upload (one
 pitch-by-pitch export drives pitch rates, exit data, bat tracking, pitch
-metrics, and interactive heat maps for both hitters and pitchers), and
-one-time player profiles (Motor Preferences, Maven). Two-way players get one
-merged page/login since a player is a single record regardless of role. See
+metrics, and interactive heat maps for both hitters and pitchers) or a
+Trackman "Post Game Pitcher" PDF report, and one-time player profiles (Motor
+Preferences, Maven). A player's profile shows only the section(s) matching
+their actual role — hitting-only, pitching-only, or both for a genuine
+two-way player — rather than every player getting both. See
 `docs/hitter-schema-design.md` for the original schema design doc this was
 built from.
 
@@ -45,15 +47,23 @@ Next.js (App Router, TypeScript) + PostgreSQL + Prisma.
 
 `prisma/schema.prisma` implements:
 
-- `players`
+- `players` — includes `trackman_id` (batting) and `trackman_pitcher_id`
+  (pitching), matched/backfilled independently since Trackman doesn't
+  guarantee a two-way player gets the same numeric ID for both roles.
+  Which profile sections a player sees is decided at render time by
+  `src/lib/playerRole.ts` (position tag, trackman IDs, and actual data
+  presence — not a fixed list), not stored as a role field.
 - `fall_stat_entries` — manual entry per scrimmage; AVG/OBP/SLG/OPS/K%/BB% are
   auto-calculated from the counting stats, with a `ratesOverridden` flag +
   fields for the rare case a coach needs to type them in directly.
 - `import_batches` + `hitter_pitch_rates` / `hitter_exit_data` /
   `hitter_bat_tracking` / `pitch_events` — hitting side, all derived from one
   Trackman CSV upload per session, traced back to its `import_batches` record.
-- `pitching_game_entries` — manual entry per outing (mirrors `fall_stat_entries`);
-  ERA/WHIP auto-calculated from IP/ER/BB/H, with an override flag.
+- `pitching_game_entries` — manual entry per outing (mirrors `fall_stat_entries`):
+  full box score (H/2B/3B/HR allowed, R, ER, BB, K, HBP, SB/CS, sacrifices) plus
+  raw pitch counts (balls, strikes, swings, whiffs, pitches in/out of zone,
+  swings out of zone). ERA/WHIP/BAA/K-BB%/Zone%/Chase%/Whiff% are all
+  auto-calculated from those, with an override flag.
 - `pitcher_pitch_type_sessions` / `pitcher_pitch_events` — pitching side of the
   same Trackman CSV: one row per pitch type per outing (usage%, velocity, spin,
   break, extension, VAA, zone%, whiff%) and raw per-pitch data for the heat map.
@@ -86,6 +96,28 @@ The zone definition (for chase/zone rates) and the barrel definition (a
 fixed high-EV/line-drive-to-flyball window, not Statcast's real sliding
 matrix) are both documented as approximations in `src/lib/trackman.ts` —
 adjust there if real numbers should be more precise.
+
+Player name matching (CSV and PDF alike) lives in `src/lib/playerMatching.ts`:
+tries an exact first+last match, then falls back to last-name-only when it's
+unique on the roster (so a spelling difference like "Johnny" vs "John" can't
+create a duplicate), and only creates a new player when neither matches.
+
+## PDF import
+
+A Trackman "Post Game Pitcher" PDF report — a per-outing summary, not a raw
+pitch log — can be uploaded through the same "Import Trackman Data" form
+(`src/lib/importPitcherReportPdf.ts`, using `pdf-parse`'s table extraction).
+It fills in one `pitching_game_entries` row (the game stat line) and one
+`pitcher_pitch_type_sessions` row per pitch type (the report's "Current"
+metrics — Season/Difference are ignored since the app computes its own
+season-to-date). It has no pitch-location data, so it can't feed the heat
+map the way a CSV export can. The report doesn't distinguish earned from
+unearned runs, so earned runs are set equal to total runs allowed — a
+documented assumption, worth checking if a game had an error-driven run.
+
+`pdf-parse` needs `serverExternalPackages: ["pdf-parse"]` in `next.config.ts`
+(already set) so Next doesn't bundle its worker script in a way that breaks
+its own runtime file resolution.
 
 ## Heat maps
 

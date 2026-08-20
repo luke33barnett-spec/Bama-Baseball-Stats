@@ -15,6 +15,7 @@ import { saveMotorPreferences, saveMavenProfile } from "@/app/admin/players/[id]
 import HittingSection from "@/components/profile/HittingSection";
 import PitchingSection from "@/components/profile/PitchingSection";
 import { ProfileNotesForm } from "@/components/profile/shared";
+import { classifyPlayerRole } from "@/lib/playerRole";
 
 export default function PlayerProfile({
   player,
@@ -46,6 +47,17 @@ export default function PlayerProfile({
   const motorNotes = (motorPreferences?.data as { notes?: string } | undefined)?.notes ?? "";
   const mavenNotes = (mavenProfile?.data as { notes?: string } | undefined)?.notes ?? "";
 
+  const hasHittingData =
+    fallStats.length > 0 || pitchRates.length > 0 || exitData.length > 0 || batTracking.length > 0 || pitchEvents.length > 0;
+  const hasPitchingData = pitchingGameEntries.length > 0 || pitcherPitchTypes.length > 0 || pitcherPitchEvents.length > 0;
+  const { showHitting, showPitching } = classifyPlayerRole({
+    position: player.position,
+    trackmanId: player.trackmanId,
+    trackmanPitcherId: player.trackmanPitcherId,
+    hasHittingData,
+    hasPitchingData,
+  });
+
   return (
     <div>
       <div className="page-header">
@@ -57,23 +69,27 @@ export default function PlayerProfile({
         <p className="subtitle">{[player.classYear, player.position].filter(Boolean).join(" · ") || "—"}</p>
       </div>
 
-      <HittingSection
-        playerId={player.id}
-        fallStats={fallStats}
-        pitchRates={pitchRates}
-        exitData={exitData}
-        batTracking={batTracking}
-        pitchEvents={pitchEvents}
-        editable={editable}
-      />
+      {showHitting && (
+        <HittingSection
+          playerId={player.id}
+          fallStats={fallStats}
+          pitchRates={pitchRates}
+          exitData={exitData}
+          batTracking={batTracking}
+          pitchEvents={pitchEvents}
+          editable={editable}
+        />
+      )}
 
-      <PitchingSection
-        playerId={player.id}
-        pitchingGameEntries={pitchingGameEntries}
-        pitcherPitchTypes={pitcherPitchTypes}
-        pitcherPitchEvents={pitcherPitchEvents}
-        editable={editable}
-      />
+      {showPitching && (
+        <PitchingSection
+          playerId={player.id}
+          pitchingGameEntries={pitchingGameEntries}
+          pitcherPitchTypes={pitcherPitchTypes}
+          pitcherPitchEvents={pitcherPitchEvents}
+          editable={editable}
+        />
+      )}
 
       <div className="card card-section">
         <h2>Motor Preferences Profile</h2>

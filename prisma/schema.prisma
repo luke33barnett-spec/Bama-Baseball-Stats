@@ -10,11 +10,14 @@ datasource db {
   provider = "postgresql"
 }
 
-// A Trackman v3 export is one pitch-by-pitch CSV that every downstream
-// hitter table (pitch rates, exit data, bat tracking, pitch events) is
-// derived from — there's only ever one shape of file to import.
 enum ImportDataType {
+  // A Trackman v3 pitch-by-pitch CSV export — every downstream hitting and
+  // pitching table is derived from this one shape of file.
   trackman_csv
+  // A Trackman "Post Game Pitcher" PDF report — a per-outing summary (no
+  // raw pitch-by-pitch location data, so it can't feed the heat map, but
+  // it does cover the game stat line and per-pitch-type Current metrics).
+  pitcher_report_pdf
 }
 
 enum ImportStatus {
@@ -226,19 +229,38 @@ model PitchingGameEntry {
 
   // outsRecorded is the source of truth for IP (e.g. 6.1 IP = 19 outs);
   // displayed back as "whole.remainder" the way a box score writes it.
-  outsRecorded    Int @map("outs_recorded")
-  pitches         Int?
-  battersFaced    Int?   @map("batters_faced")
-  hits            Int    @default(0)
-  runs            Int    @default(0)
-  earnedRuns      Int    @default(0) @map("earned_runs")
-  walks           Int    @default(0)
-  strikeouts      Int    @default(0)
-  homeRunsAllowed Int    @default(0) @map("home_runs_allowed")
-  hitBatters      Int    @default(0) @map("hit_batters")
+  outsRecorded       Int @map("outs_recorded")
+  pitches            Int?
+  battersFaced       Int?   @map("batters_faced")
+  hits               Int    @default(0)
+  doublesAllowed     Int    @default(0) @map("doubles_allowed")
+  triplesAllowed     Int    @default(0) @map("triples_allowed")
+  homeRunsAllowed    Int    @default(0) @map("home_runs_allowed")
+  runs               Int    @default(0)
+  earnedRuns         Int    @default(0) @map("earned_runs")
+  walks              Int    @default(0)
+  strikeouts         Int    @default(0)
+  hitBatters         Int    @default(0) @map("hit_batters")
+  stolenBasesAllowed Int    @default(0) @map("stolen_bases_allowed")
+  caughtStealing     Int    @default(0) @map("caught_stealing")
+  sacrificesAllowed  Int    @default(0) @map("sacrifices_allowed")
+
+  // raw counts backing the auto-calculated rates below
+  balls            Int? // total balls thrown
+  strikesThrown    Int? @map("strikes_thrown") // total strikes thrown (called + swinging + foul + in play)
+  swings           Int? // total swings against
+  whiffs           Int? // swinging strikes
+  pitchesInZone    Int? @map("pitches_in_zone")
+  pitchesOutOfZone Int? @map("pitches_out_of_zone")
+  swingsOutOfZone  Int? @map("swings_out_of_zone")
 
   era             Float?
   whip            Float?
+  baa             Float? // batting average against
+  kbbPct          Float?  @map("kbb_pct")
+  zonePct         Float?  @map("zone_pct")
+  chasePct        Float?  @map("chase_pct")
+  whiffPct        Float?  @map("whiff_pct")
   ratesOverridden Boolean @default(false) @map("rates_overridden")
 
   @@index([playerId])

@@ -93,9 +93,34 @@ export async function addPitchingGameEntry(playerId: string, formData: FormData)
   const hits = num(formData, "hits");
   const walks = num(formData, "walks");
   const earnedRuns = num(formData, "earnedRuns");
+  const strikeouts = num(formData, "strikeouts");
+  const hitBatters = num(formData, "hitBatters");
+  const sacrificesAllowed = num(formData, "sacrificesAllowed");
+  const pitches = optNum(formData, "pitches");
+  const battersFaced = optNum(formData, "battersFaced");
+  const pitchesInZone = optNum(formData, "pitchesInZone");
+  const pitchesOutOfZone = optNum(formData, "pitchesOutOfZone");
+  const swings = optNum(formData, "swings");
+  const swingsOutOfZone = optNum(formData, "swingsOutOfZone");
+  const whiffs = optNum(formData, "whiffs");
 
   const overridden = formData.get("ratesOverridden") === "on";
-  const computed = computePitchingRates(outsRecorded, earnedRuns, walks, hits);
+  const computed = computePitchingRates({
+    outs: outsRecorded,
+    earnedRuns,
+    walks,
+    hits,
+    strikeouts,
+    hitBatters,
+    sacrificesAllowed,
+    battersFaced,
+    pitches,
+    pitchesInZone,
+    pitchesOutOfZone,
+    swings,
+    swingsOutOfZone,
+    whiffs,
+  });
 
   await prisma.pitchingGameEntry.create({
     data: {
@@ -105,19 +130,37 @@ export async function addPitchingGameEntry(playerId: string, formData: FormData)
       enteredBy: String(formData.get("enteredBy") ?? "").trim() || null,
 
       outsRecorded,
-      pitches: optNum(formData, "pitches"),
-      battersFaced: optNum(formData, "battersFaced"),
+      pitches,
+      battersFaced,
       hits,
+      doublesAllowed: num(formData, "doublesAllowed"),
+      triplesAllowed: num(formData, "triplesAllowed"),
+      homeRunsAllowed: num(formData, "homeRunsAllowed"),
       runs: num(formData, "runs"),
       earnedRuns,
       walks,
-      strikeouts: num(formData, "strikeouts"),
-      homeRunsAllowed: num(formData, "homeRunsAllowed"),
-      hitBatters: num(formData, "hitBatters"),
+      strikeouts,
+      hitBatters,
+      stolenBasesAllowed: num(formData, "stolenBasesAllowed"),
+      caughtStealing: num(formData, "caughtStealing"),
+      sacrificesAllowed,
+
+      balls: optNum(formData, "balls"),
+      strikesThrown: optNum(formData, "strikesThrown"),
+      swings,
+      whiffs,
+      pitchesInZone,
+      pitchesOutOfZone,
+      swingsOutOfZone,
 
       ratesOverridden: overridden,
       era: overridden ? optNum(formData, "era") : computed.era,
       whip: overridden ? optNum(formData, "whip") : computed.whip,
+      baa: overridden ? optNum(formData, "baa") : computed.baa,
+      kbbPct: overridden ? optNum(formData, "kbbPct") : computed.kbbPct,
+      zonePct: overridden ? optNum(formData, "zonePct") : computed.zonePct,
+      chasePct: overridden ? optNum(formData, "chasePct") : computed.chasePct,
+      whiffPct: overridden ? optNum(formData, "whiffPct") : computed.whiffPct,
     },
   });
 

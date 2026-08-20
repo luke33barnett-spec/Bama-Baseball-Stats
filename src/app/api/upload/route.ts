@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { importTrackmanCsv } from "@/lib/importTrackman";
+import { importPitcherReportPdf } from "@/lib/importPitcherReportPdf";
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
@@ -15,11 +16,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Missing file" }, { status: 400 });
   }
 
-  const csvText = await file.text();
+  const isPdf = file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf";
 
   try {
+    if (isPdf) {
+      const buffer = Buffer.from(await file.arrayBuffer());
+      const result = await importPitcherReportPdf({ filename: file.name, buffer, uploadedBy: "admin" });
+      return NextResponse.json({ ok: true, type: "pdf", ...result });
+    }
+
+    const csvText = await file.text();
     const result = await importTrackmanCsv({ filename: file.name, csvText, uploadedBy: "admin" });
-    return NextResponse.json({ ok: true, ...result });
+    return NextResponse.json({ ok: true, type: "csv", ...result });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : "Import failed" }, { status: 500 });
   }

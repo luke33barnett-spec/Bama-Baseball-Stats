@@ -1,9 +1,14 @@
 export interface PitchingRates {
   era: number | null;
   whip: number | null;
+  baa: number | null;
+  kbbPct: number | null;
+  zonePct: number | null;
+  chasePct: number | null;
+  whiffPct: number | null;
 }
 
-function round(n: number, digits = 2): number {
+function round(n: number, digits = 3): number {
   const factor = 10 ** digits;
   return Math.round(n * factor) / factor;
 }
@@ -17,11 +22,51 @@ export function inningsToOuts(whole: number, partial: number): number {
   return whole * 3 + partial;
 }
 
-export function computePitchingRates(outs: number, earnedRuns: number, walks: number, hits: number): PitchingRates {
-  if (outs <= 0) return { era: null, whip: null };
+export interface PitchingRateInputs {
+  outs: number;
+  earnedRuns: number;
+  walks: number;
+  hits: number;
+  strikeouts: number;
+  hitBatters: number;
+  sacrificesAllowed: number;
+  battersFaced: number | null;
+  pitches: number | null;
+  pitchesInZone: number | null;
+  pitchesOutOfZone: number | null;
+  swings: number | null;
+  swingsOutOfZone: number | null;
+  whiffs: number | null;
+}
+
+export function computePitchingRates(inputs: PitchingRateInputs): PitchingRates {
+  const {
+    outs,
+    earnedRuns,
+    walks,
+    hits,
+    strikeouts,
+    hitBatters,
+    sacrificesAllowed,
+    battersFaced,
+    pitches,
+    pitchesInZone,
+    pitchesOutOfZone,
+    swings,
+    swingsOutOfZone,
+    whiffs,
+  } = inputs;
+
   const inningsPitched = outs / 3;
+  const atBatsAgainst = battersFaced !== null ? battersFaced - walks - hitBatters - sacrificesAllowed : null;
+
   return {
-    era: round((earnedRuns * 9) / inningsPitched),
-    whip: round((walks + hits) / inningsPitched),
+    era: outs > 0 ? round((earnedRuns * 9) / inningsPitched, 2) : null,
+    whip: outs > 0 ? round((walks + hits) / inningsPitched, 2) : null,
+    baa: atBatsAgainst && atBatsAgainst > 0 ? round(hits / atBatsAgainst) : null,
+    kbbPct: battersFaced ? round((strikeouts - walks) / battersFaced) : null,
+    zonePct: pitches && pitchesInZone !== null ? round(pitchesInZone / pitches) : null,
+    chasePct: pitchesOutOfZone ? round((swingsOutOfZone ?? 0) / pitchesOutOfZone) : null,
+    whiffPct: swings ? round((whiffs ?? 0) / swings) : null,
   };
 }

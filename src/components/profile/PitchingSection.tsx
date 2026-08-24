@@ -333,11 +333,11 @@ export default function PitchingSection({
       <div className="card card-section">
         <h2>Pitching Heat Map</h2>
         <p className="muted" style={{ fontSize: 13, marginTop: -8, marginBottom: 14 }}>
-          Pitches thrown, pitcher&apos;s-eye view. Hover or click a pitch for details. Most recent{" "}
+          Pitches thrown, pitcher&apos;s-eye view. Hover or click a zone for AVG/SLG/Whiff% allowed there. Most recent{" "}
           {pitcherPitchEvents.length} pitches.
         </p>
         {heatMapPoints.length > 0 ? (
-          <HeatMap pitches={heatMapPoints} handLabels={{ L: "vs LHH", R: "vs RHH" }} />
+          <HeatMap pitches={heatMapPoints} handLabels={{ L: "vs LHH", R: "vs RHH" }} perspective="against" />
         ) : (
           <p className="muted">No pitch data uploaded yet.</p>
         )}

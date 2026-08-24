@@ -9,7 +9,6 @@ interface CsvImportResult {
   warnings: number;
   playersMatched: string[];
   playersCreated: string[];
-  pitchersSkipped: string[];
 }
 
 interface PdfImportResult {
@@ -81,10 +80,10 @@ export default function CsvUploadForm() {
     >
       <p style={{ fontWeight: 700, marginBottom: 6 }}>Import Trackman Data</p>
       <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
-        A pitch-by-pitch CSV export covers everything for both hitters and pitchers (a name that only shows up
-        pitching — e.g. a coach throwing BP — is skipped rather than added as a new player). A "Post Game Pitcher"
-        PDF report also works — it has no pitch-location data (so no heat map from it, though the report itself
-        stays viewable from the profile), but does fill in the pitching game log and pitch metrics.
+        A pitch-by-pitch CSV export covers everything for both hitters and pitchers, adding a new player for any
+        name that isn&apos;t already on the roster. A "Post Game Pitcher" PDF report also works — it has no
+        pitch-location data (so no heat map from it, though the report itself stays viewable from the profile), but
+        does fill in the pitching game log and pitch metrics.
       </p>
       <input
         type="file"
@@ -123,11 +122,6 @@ export default function CsvUploadForm() {
             <p>
               Created new players: {result.playersCreated.join(", ")} — set their jersey number and class year on
               the Players page.
-            </p>
-          )}
-          {result.pitchersSkipped.length > 0 && (
-            <p>
-              Pitching data skipped (no matching player, not auto-created): {result.pitchersSkipped.join(", ")}.
             </p>
           )}
         </div>

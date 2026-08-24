@@ -60,25 +60,28 @@ export async function resolveBatter(batterId: string, fullName: string): Promise
 }
 
 /**
- * Matches (and backfills trackman_pitcher_id) an existing player for a
- * pitcher CSV row — deliberately never creates a new player. A Trackman
- * scrimmage export tags anyone who threw a pitch as a "pitcher," including
- * a coach or position player throwing BP; auto-creating a player record
- * for every name that shows up on the mound would pollute the roster with
- * people who aren't actually pitchers. Returns null when there's no match,
- * so the caller can skip those rows.
+ * Matches (and backfills trackman_pitcher_id) or creates a player for a
+ * pitcher CSV row. Previously this deliberately never created a new player,
+ * since a Trackman scrimmage export tags anyone who throws a pitch as a
+ * "pitcher" — including a coach or position player throwing BP — and that
+ * risked polluting the roster. Auto-creating is now preferred instead, to
+ * make sure a real pitcher who isn't on the roster yet doesn't get silently
+ * dropped from the numbers; a stray coach/BP entry this creates can be
+ * cleaned up with the Delete Player button same as any other duplicate.
  */
-export async function resolvePitcher(pitcherId: string, fullName: string): Promise<Player | null> {
+export async function resolvePitcher(pitcherId: string, fullName: string): Promise<{ player: Player; created: boolean }> {
   const byTrackmanId = await prisma.player.findUnique({ where: { trackmanPitcherId: pitcherId } });
-  if (byTrackmanId) return byTrackmanId;
+  if (byTrackmanId) return { player: byTrackmanId, created: false };
 
   const { firstName, lastName } = splitLastCommaFirst(fullName);
   const byName = await resolveByName(firstName, lastName);
   if (byName) {
-    return prisma.player.update({ where: { id: byName.id }, data: { trackmanPitcherId: pitcherId } });
+    const updated = await prisma.player.update({ where: { id: byName.id }, data: { trackmanPitcherId: pitcherId } });
+    return { player: updated, created: false };
   }
 
-  return null;
+  const created = await createPlayer(firstName, lastName, { trackmanPitcherId: pitcherId });
+  return { player: created, created: true };
 }
 
 /**

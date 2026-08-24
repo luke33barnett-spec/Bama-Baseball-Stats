@@ -74,14 +74,27 @@ export async function deleteImportBatch(batchId: string) {
 }
 
 /**
- * Loads ROSTER_2026, matching each entry to an existing player. Jersey
- * number is checked first — it's unambiguous and unaffected by a name
- * transcription fix, so if a name gets corrected here later, re-running
- * this corrects the existing player record in place (jersey number still
- * matches) instead of leaving the old misspelled one behind and creating a
- * duplicate. Falls back to last-name match for a player not yet touched by
- * a roster import (e.g. one auto-created from a Trackman upload). Anyone
- * with no match gets a new player record. Safe to re-run.
+ * Loads ROSTER_2026, matching each entry to an existing player by exact
+ * first+last name. Matching by name rather than jersey number is
+ * deliberate: jersey numbers get reassigned between roster updates (a new
+ * walk-on can end up with a number a since-departed player used to wear),
+ * so keying off the number would risk silently renaming that old player's
+ * record — and its stats history — into the new one's.
+ *
+ * This intentionally does NOT use resolveByName's last-name-only fallback
+ * (the tolerant "Johnny" vs "John" matcher used for CSV/PDF rows against an
+ * already-settled roster): within this same loop, two different new
+ * players can share a last name (e.g. importing both an "Evan Taylor" and
+ * a "Chandler Taylor" that weren't in the DB before this run) — the first
+ * one gets created, and by the time the second is processed "Taylor" is no
+ * longer ambiguous, so the fallback would wrongly match them together and
+ * overwrite the first player's jersey number instead of creating the
+ * second. Exact matching only avoids that; the cost is that a genuine
+ * first-name spelling drift between roster versions creates a duplicate
+ * instead of correcting in place, cleanable via Delete Player like any
+ * other duplicate. A match only updates the jersey number (and
+ * position/classYear if this entry happens to specify them); a name with
+ * no match gets a new player record. Safe to re-run.
  */
 export async function importRoster2026() {
   await requireAdmin();
@@ -90,19 +103,20 @@ export async function importRoster2026() {
   let updated = 0;
 
   for (const entry of ROSTER_2026) {
-    const existing =
-      (await prisma.player.findFirst({ where: { jerseyNumber: entry.jerseyNumber } })) ??
-      (await prisma.player.findFirst({ where: { lastName: { equals: entry.lastName, mode: "insensitive" } } }));
+    const existing = await prisma.player.findFirst({
+      where: {
+        firstName: { equals: entry.firstName, mode: "insensitive" },
+        lastName: { equals: entry.lastName, mode: "insensitive" },
+      },
+    });
 
     if (existing) {
       await prisma.player.update({
         where: { id: existing.id },
         data: {
-          firstName: entry.firstName,
-          lastName: entry.lastName,
           jerseyNumber: entry.jerseyNumber,
-          position: entry.position,
-          classYear: entry.classYear,
+          ...(entry.position ? { position: entry.position } : {}),
+          ...(entry.classYear ? { classYear: entry.classYear } : {}),
         },
       });
       updated++;
@@ -114,8 +128,8 @@ export async function importRoster2026() {
           firstName: entry.firstName,
           lastName: entry.lastName,
           jerseyNumber: entry.jerseyNumber,
-          position: entry.position,
-          classYear: entry.classYear,
+          position: entry.position ?? null,
+          classYear: entry.classYear ?? null,
           loginIdentifier,
           passwordHash,
         },

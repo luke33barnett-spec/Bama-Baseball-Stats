@@ -259,8 +259,8 @@ export default function HittingSection({
       <div className="card card-section">
         <h2>Hitting Heat Map</h2>
         <p className="muted" style={{ fontSize: 13, marginTop: -8, marginBottom: 14 }}>
-          Pitches seen, catcher&apos;s-eye view. Hover or click a pitch for details. Most recent {pitchEvents.length}{" "}
-          pitches.
+          Pitches seen, catcher&apos;s-eye view. Hover or click a zone for AVG/SLG/Whiff% there. Most recent{" "}
+          {pitchEvents.length} pitches.
         </p>
         {heatMapPoints.length > 0 ? (
           <HeatMap pitches={heatMapPoints} />

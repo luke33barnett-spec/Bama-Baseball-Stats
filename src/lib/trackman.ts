@@ -19,6 +19,43 @@ const ZONE_TOP = 3.5;
 const SWING_CALLS = new Set(["StrikeSwinging", "FoulBall", "FoulBallFieldable", "FoulBallNotFieldable", "InPlay"]);
 const WHIFF_CALLS = new Set(["StrikeSwinging"]);
 
+// Trackman's own two pitch-type sources disagree on casing for the same
+// pitch — TaggedPitchType (a coach's manual tag) tends to read "Changeup",
+// while AutoPitchType (the auto-classifier) tends to read "ChangeUp" — and
+// different exports have shown other casing/spacing drift too (e.g.
+// "Curve Ball"). Left as-is, that shows up as two separate entries
+// anywhere pitch type is grouped or filtered (the heat map's pitch-type
+// chips, the Pitch Metrics table). Keyed by a case/punctuation-insensitive
+// form of each known pitch type, mapped to one canonical display spelling.
+const PITCH_TYPE_CANONICAL: Record<string, string> = {
+  fastball: "Fastball",
+  sinker: "Sinker",
+  cutter: "Cutter",
+  slider: "Slider",
+  sweeper: "Sweeper",
+  curveball: "Curveball",
+  slurve: "Slurve",
+  screwball: "Screwball",
+  changeup: "Changeup",
+  splitter: "Splitter",
+  forkball: "Forkball",
+  knuckleball: "Knuckleball",
+  knucklecurve: "Knuckle Curve",
+  other: "Other",
+};
+
+function normalizeKey(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/** Folds known case/punctuation variants of the same pitch type to one canonical spelling; unrecognized values pass through trimmed but otherwise unchanged. */
+export function normalizePitchType(raw: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  return PITCH_TYPE_CANONICAL[normalizeKey(trimmed)] ?? trimmed;
+}
+
 export interface TrackmanRow {
   date: string;
   batterId: string;
@@ -53,7 +90,7 @@ export function parseTrackmanRow(record: Record<string, string>): TrackmanRow | 
   if (!date || !batterId || !batterName || !pitchCall) return null;
 
   const taggedType = record["taggedpitchtype"];
-  const pitchType = taggedType && taggedType !== "Undefined" ? taggedType : record["autopitchtype"] || null;
+  const pitchType = normalizePitchType(taggedType && taggedType !== "Undefined" ? taggedType : record["autopitchtype"] || null);
 
   return {
     date,
@@ -261,7 +298,7 @@ export function parseTrackmanPitcherRow(record: Record<string, string>): Trackma
   if (!date || !pitcherId || !pitcherName || !pitchCall) return null;
 
   const taggedType = record["taggedpitchtype"];
-  const pitchType = taggedType && taggedType !== "Undefined" ? taggedType : record["autopitchtype"] || null;
+  const pitchType = normalizePitchType(taggedType && taggedType !== "Undefined" ? taggedType : record["autopitchtype"] || null);
 
   return {
     date,

@@ -2,6 +2,7 @@ import { PDFParse } from "pdf-parse";
 import { prisma } from "@/lib/prisma";
 import { resolvePlayerByDisplayName } from "@/lib/playerMatching";
 import { computePitchingRates, inningsToOuts } from "@/lib/pitchingStats";
+import { normalizePitchType } from "@/lib/trackman";
 
 /**
  * Parses a Trackman "Post Game Pitcher" PDF report — a per-outing summary,
@@ -222,7 +223,7 @@ export async function importPitcherReportPdf(params: {
     const row = p * rowsPerPitch; // "Current" row for this pitch type
     const col = (name: (typeof PITCH_METRIC_COLUMNS)[number]) => valueAt(PITCH_METRIC_COLUMNS.indexOf(name), row);
     return {
-      pitchType: pitchNames[p],
+      pitchType: normalizePitchType(pitchNames[p]) ?? pitchNames[p],
       usagePct: toPct(col("both")),
       velocityAvg: toNum(col("velocity")),
       spinRateAvg: toNum(col("spin")),

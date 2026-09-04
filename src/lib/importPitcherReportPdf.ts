@@ -266,10 +266,12 @@ export async function importPitcherReportPdf(params: {
     whiffs: null,
   });
 
+  const resolvedOpponentLabel = opponentLabel?.trim() || `Opponent unknown (PDF report, ${nameDateMatch[2]})`;
+
   await prisma.pitchingGameEntry.create({
     data: {
       playerId: player.id,
-      opponentLabel: opponentLabel?.trim() || `Opponent unknown (PDF report, ${nameDateMatch[2]})`,
+      opponentLabel: resolvedOpponentLabel,
       gameDate: sessionDate,
       enteredBy: uploadedBy ?? null,
       importBatchId: batch.id,
@@ -290,7 +292,7 @@ export async function importPitcherReportPdf(params: {
 
   for (const metrics of pitchTypeMetrics) {
     await prisma.pitcherPitchTypeSession.create({
-      data: { playerId: player.id, importBatchId: batch.id, sessionDate, ...metrics },
+      data: { playerId: player.id, importBatchId: batch.id, sessionDate, opponentLabel: resolvedOpponentLabel, ...metrics },
     });
   }
 

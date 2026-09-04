@@ -146,6 +146,10 @@ model HitterPitchRate {
   importBatchId String      @map("import_batch_id")
   importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
   sessionDate   DateTime    @map("session_date")
+  // "INTRASQUAD" or "GAME VS <TEAM_CODE>" — derived from the CSV's own
+  // BatterTeam/PitcherTeam columns at import time (see deriveOpponentLabel
+  // in src/lib/trackman.ts). Null for rows imported before this existed.
+  opponentLabel String? @map("opponent_label")
 
   swingPct       Float? @map("swing_pct")
   missPct        Float? @map("miss_pct")
@@ -164,6 +168,7 @@ model HitterExitData {
   importBatchId String      @map("import_batch_id")
   importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
   sessionDate   DateTime    @map("session_date")
+  opponentLabel String? @map("opponent_label")
 
   exitVelocityAvg    Float? @map("exit_velocity_avg")
   exitVelocity90th   Float? @map("exit_velocity_90th")
@@ -184,6 +189,7 @@ model HitterBatTracking {
   importBatchId String      @map("import_batch_id")
   importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
   sessionDate   DateTime    @map("session_date")
+  opponentLabel String? @map("opponent_label")
 
   batSpeed        Float? @map("bat_speed")
   batAttackAngle  Float? @map("bat_attack_angle")
@@ -293,6 +299,9 @@ model PitcherPitchTypeSession {
   importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
   sessionDate   DateTime    @map("session_date")
   pitchType     String      @map("pitch_type")
+  // "INTRASQUAD" / "GAME VS <TEAM_CODE>" for a CSV import, or the admin-
+  // entered opponent for a PDF report import. Null for older rows.
+  opponentLabel String? @map("opponent_label")
 
   usagePct            Float? @map("usage_pct")
   velocityAvg          Float? @map("velocity_avg")

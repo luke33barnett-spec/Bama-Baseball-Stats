@@ -34,6 +34,7 @@ export interface TrackmanRow {
   attackAngle: number | null;
   horizontalAttackAngle: number | null;
   pitcherThrows: string | null; // "Left" / "Right" — the opposing pitcher's handedness
+  pitcherTeam: string; // opposing team code, or OUR_TEAM_CODE on an intrasquad row
 }
 
 function num(raw: string | undefined): number | null {
@@ -69,7 +70,21 @@ export function parseTrackmanRow(record: Record<string, string>): TrackmanRow | 
     attackAngle: num(record["verticalattackangle"]),
     horizontalAttackAngle: num(record["horizontalattackangle"]),
     pitcherThrows: record["pitcherthrows"] || null,
+    pitcherTeam: record["pitcherteam"] || OUR_TEAM_CODE,
   };
+}
+
+/**
+ * "INTRASQUAD" when every batter/pitcher team code seen in a session's rows
+ * is our own (a fall scrimmage, Bama facing Bama); otherwise "GAME VS
+ * <CODE>" naming the opposing team code as Trackman exports it (e.g.
+ * FLA_GAT, OLE_REB) — not translated to a full team name, since there's no
+ * lookup table for that mapping.
+ */
+export function deriveOpponentLabel(teamCodes: string[]): string {
+  const opposing = new Set(teamCodes.filter((t) => t && t !== OUR_TEAM_CODE));
+  if (opposing.size === 0) return "INTRASQUAD";
+  return `GAME VS ${[...opposing].sort().join("/")}`;
 }
 
 export function isSwing(pitchCall: string): boolean {
@@ -233,6 +248,7 @@ export interface TrackmanPitcherRow {
   extension: number | null;
   vaa: number | null;
   exitVelocity: number | null;
+  batterTeam: string; // opposing team code, or OUR_TEAM_CODE on an intrasquad row
 }
 
 export function parseTrackmanPitcherRow(record: Record<string, string>): TrackmanPitcherRow | null {
@@ -265,6 +281,7 @@ export function parseTrackmanPitcherRow(record: Record<string, string>): Trackma
     extension: num(record["extension"]),
     vaa: num(record["vertapprangle"]),
     exitVelocity: num(record["exitspeed"]),
+    batterTeam: record["batterteam"] || OUR_TEAM_CODE,
   };
 }
 

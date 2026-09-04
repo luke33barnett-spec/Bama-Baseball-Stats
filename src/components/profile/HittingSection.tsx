@@ -2,7 +2,8 @@ import { FallStatEntry, HitterPitchRate, HitterExitData, HitterBatTracking, Pitc
 import { computeRates } from "@/lib/fallStats";
 import { addFallStatEntry } from "@/app/admin/players/[id]/actions";
 import HeatMap, { HeatMapPoint } from "@/components/HeatMap";
-import { fmt, fmtDate, normalizeHand, SimpleTable } from "@/components/profile/shared";
+import { fmt, fmtDate, groupBy, normalizeHand, SimpleTable } from "@/components/profile/shared";
+import { CollapsibleGroup } from "@/components/profile/CollapsibleGroup";
 
 export default function HittingSection({
   playerId,
@@ -66,8 +67,7 @@ export default function HittingSection({
           <table className="stats-table">
             <thead>
               <tr>
-                <th>Date</th>
-                <th>Scrimmage</th>
+                <th colSpan={2}></th>
                 <th>PA</th>
                 <th>AB</th>
                 <th>H</th>
@@ -96,33 +96,31 @@ export default function HittingSection({
                 <td>{fmt(seasonRates.kPct)}</td>
                 <td>{fmt(seasonRates.bbPct)}</td>
               </tr>
-              {fallStats.map((e) => (
-                <tr key={e.id}>
-                  <td>{fmtDate(e.gameDate)}</td>
-                  <td>{e.scrimmageLabel}</td>
-                  <td>{e.pa}</td>
-                  <td>{e.ab}</td>
-                  <td>{e.h}</td>
-                  <td>{e.hr}</td>
-                  <td>{e.rbi}</td>
-                  <td>{fmt(e.avg)}</td>
-                  <td>{fmt(e.obp)}</td>
-                  <td>{fmt(e.slg)}</td>
-                  <td>{fmt(e.ops)}</td>
-                  <td>{fmt(e.kPct)}</td>
-                  <td>{fmt(e.bbPct)}</td>
-                </tr>
-              ))}
-              {fallStats.length === 0 && (
-                <tr>
-                  <td colSpan={13} className="empty-cell">
-                    No entries yet.
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>
+
+        {fallStats.length === 0 && <p className="muted">No entries yet.</p>}
+        {groupBy(fallStats, (e) => e.id).map((g) => (
+          <CollapsibleGroup key={g[0].id} label={`${fmtDate(g[0].gameDate)} - ${g[0].scrimmageLabel}`}>
+            <SimpleTable
+              rows={g}
+              columns={[
+                ["pa", "PA", (r) => String(r.pa)],
+                ["ab", "AB", (r) => String(r.ab)],
+                ["h", "H", (r) => String(r.h)],
+                ["hr", "HR", (r) => String(r.hr)],
+                ["rbi", "RBI", (r) => String(r.rbi)],
+                ["avg", "AVG", (r) => fmt(r.avg)],
+                ["obp", "OBP", (r) => fmt(r.obp)],
+                ["slg", "SLG", (r) => fmt(r.slg)],
+                ["ops", "OPS", (r) => fmt(r.ops)],
+                ["kPct", "K%", (r) => fmt(r.kPct)],
+                ["bbPct", "BB%", (r) => fmt(r.bbPct)],
+              ]}
+            />
+          </CollapsibleGroup>
+        ))}
 
         {editable && (
           <details>
@@ -208,52 +206,58 @@ export default function HittingSection({
 
       <div className="card card-section">
         <h2>Pitch Rates (latest sessions)</h2>
-        <div className="table-wrap">
-          <SimpleTable
-            rows={pitchRates}
-            columns={[
-              ["sessionDate", "Date", (r) => fmtDate(r.sessionDate)],
-              ["swingPct", "Swing %", (r) => fmt(r.swingPct)],
-              ["missPct", "Miss %", (r) => fmt(r.missPct)],
-              ["contactPct", "Contact %", (r) => fmt(r.contactPct)],
-              ["chasePct", "Chase %", (r) => fmt(r.chasePct)],
-              ["inZoneWhiffPct", "In-Zone Whiff %", (r) => fmt(r.inZoneWhiffPct)],
-            ]}
-          />
-        </div>
+        {pitchRates.length === 0 && <p className="muted">No entries yet.</p>}
+        {groupBy(pitchRates, (r) => r.id).map((g) => (
+          <CollapsibleGroup key={g[0].id} label={`${fmtDate(g[0].sessionDate)} - ${g[0].opponentLabel ?? "Unknown"}`}>
+            <SimpleTable
+              rows={g}
+              columns={[
+                ["swingPct", "Swing %", (r) => fmt(r.swingPct)],
+                ["missPct", "Miss %", (r) => fmt(r.missPct)],
+                ["contactPct", "Contact %", (r) => fmt(r.contactPct)],
+                ["chasePct", "Chase %", (r) => fmt(r.chasePct)],
+                ["inZoneWhiffPct", "In-Zone Whiff %", (r) => fmt(r.inZoneWhiffPct)],
+              ]}
+            />
+          </CollapsibleGroup>
+        ))}
       </div>
 
       <div className="card card-section">
         <h2>Exit Data (latest sessions)</h2>
-        <div className="table-wrap">
-          <SimpleTable
-            rows={exitData}
-            columns={[
-              ["sessionDate", "Date", (r) => fmtDate(r.sessionDate)],
-              ["exitVelocityAvg", "Avg EV", (r) => fmt(r.exitVelocityAvg, 1)],
-              ["exitVelocity90th", "90th EV", (r) => fmt(r.exitVelocity90th, 1)],
-              ["maxExitVelocity", "Max EV", (r) => fmt(r.maxExitVelocity, 1)],
-              ["launchAngleAvg", "Avg LA", (r) => fmt(r.launchAngleAvg, 1)],
-              ["hardHitPct", "Hard Hit %", (r) => fmt(r.hardHitPct)],
-              ["barrelPct", "Barrel %", (r) => fmt(r.barrelPct)],
-            ]}
-          />
-        </div>
+        {exitData.length === 0 && <p className="muted">No entries yet.</p>}
+        {groupBy(exitData, (r) => r.id).map((g) => (
+          <CollapsibleGroup key={g[0].id} label={`${fmtDate(g[0].sessionDate)} - ${g[0].opponentLabel ?? "Unknown"}`}>
+            <SimpleTable
+              rows={g}
+              columns={[
+                ["exitVelocityAvg", "Avg EV", (r) => fmt(r.exitVelocityAvg, 1)],
+                ["exitVelocity90th", "90th EV", (r) => fmt(r.exitVelocity90th, 1)],
+                ["maxExitVelocity", "Max EV", (r) => fmt(r.maxExitVelocity, 1)],
+                ["launchAngleAvg", "Avg LA", (r) => fmt(r.launchAngleAvg, 1)],
+                ["hardHitPct", "Hard Hit %", (r) => fmt(r.hardHitPct)],
+                ["barrelPct", "Barrel %", (r) => fmt(r.barrelPct)],
+              ]}
+            />
+          </CollapsibleGroup>
+        ))}
       </div>
 
       <div className="card card-section">
         <h2>Bat Tracking (latest sessions)</h2>
-        <div className="table-wrap">
-          <SimpleTable
-            rows={batTracking}
-            columns={[
-              ["sessionDate", "Date", (r) => fmtDate(r.sessionDate)],
-              ["batSpeed", "Bat Speed", (r) => fmt(r.batSpeed, 1)],
-              ["batAttackAngle", "Attack Angle", (r) => fmt(r.batAttackAngle, 1)],
-              ["batImpactAngle", "Impact Angle", (r) => fmt(r.batImpactAngle, 1)],
-            ]}
-          />
-        </div>
+        {batTracking.length === 0 && <p className="muted">No entries yet.</p>}
+        {groupBy(batTracking, (r) => r.id).map((g) => (
+          <CollapsibleGroup key={g[0].id} label={`${fmtDate(g[0].sessionDate)} - ${g[0].opponentLabel ?? "Unknown"}`}>
+            <SimpleTable
+              rows={g}
+              columns={[
+                ["batSpeed", "Bat Speed", (r) => fmt(r.batSpeed, 1)],
+                ["batAttackAngle", "Attack Angle", (r) => fmt(r.batAttackAngle, 1)],
+                ["batImpactAngle", "Impact Angle", (r) => fmt(r.batImpactAngle, 1)],
+              ]}
+            />
+          </CollapsibleGroup>
+        ))}
       </div>
 
       <div className="card card-section">

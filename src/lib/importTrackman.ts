@@ -4,6 +4,7 @@ import { resolveBatter, resolvePitcher } from "@/lib/playerMatching";
 import {
   aggregatePitcherSession,
   aggregateSession,
+  deriveOpponentLabel,
   isBarrel,
   isInZone,
   isStrike,
@@ -66,6 +67,7 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
 
         const locatedRows = dateRows.filter((r) => r.plateSide !== null && r.plateHeight !== null);
         warnings += dateRows.length - locatedRows.length;
+        const opponentLabel = deriveOpponentLabel(dateRows.map((r) => r.pitcherTeam));
 
         if (locatedRows.length > 0) {
           await prisma.pitchEvent.createMany({
@@ -95,17 +97,17 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
 
         if (pitchRates) {
           await prisma.hitterPitchRate.create({
-            data: { playerId: player.id, importBatchId: batch.id, sessionDate, ...pitchRates },
+            data: { playerId: player.id, importBatchId: batch.id, sessionDate, opponentLabel, ...pitchRates },
           });
         }
         if (exitData) {
           await prisma.hitterExitData.create({
-            data: { playerId: player.id, importBatchId: batch.id, sessionDate, ...exitData },
+            data: { playerId: player.id, importBatchId: batch.id, sessionDate, opponentLabel, ...exitData },
           });
         }
         if (batTracking) {
           await prisma.hitterBatTracking.create({
-            data: { playerId: player.id, importBatchId: batch.id, sessionDate, ...batTracking },
+            data: { playerId: player.id, importBatchId: batch.id, sessionDate, opponentLabel, ...batTracking },
           });
         }
       }
@@ -129,6 +131,7 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
 
         const locatedRows = dateRows.filter((r) => r.plateSide !== null && r.plateHeight !== null);
         warnings += dateRows.length - locatedRows.length;
+        const opponentLabel = deriveOpponentLabel(dateRows.map((r) => r.batterTeam));
 
         if (locatedRows.length > 0) {
           await prisma.pitcherPitchEvent.createMany({
@@ -157,7 +160,7 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
         const pitchTypeMetrics = aggregatePitcherSession(dateRows);
         for (const metrics of pitchTypeMetrics) {
           await prisma.pitcherPitchTypeSession.create({
-            data: { playerId: player.id, importBatchId: batch.id, sessionDate, ...metrics },
+            data: { playerId: player.id, importBatchId: batch.id, sessionDate, opponentLabel, ...metrics },
           });
         }
       }

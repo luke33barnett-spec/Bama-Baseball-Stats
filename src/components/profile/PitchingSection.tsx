@@ -2,7 +2,8 @@ import { PitchingGameEntry, PitcherPitchTypeSession, PitcherPitchEvent } from "@
 import { computePitchingRates, outsToInnings } from "@/lib/pitchingStats";
 import { addPitchingGameEntry } from "@/app/admin/players/[id]/actions";
 import HeatMap, { HeatMapPoint } from "@/components/HeatMap";
-import { fmt, fmtDate, normalizeHand, SimpleTable } from "@/components/profile/shared";
+import { fmt, fmtDate, groupBy, normalizeHand, SimpleTable } from "@/components/profile/shared";
+import { CollapsibleGroup } from "@/components/profile/CollapsibleGroup";
 
 function fmtIP(outs: number): string {
   return outsToInnings(outs).toFixed(1);
@@ -115,8 +116,7 @@ export default function PitchingSection({
           <table className="stats-table">
             <thead>
               <tr>
-                <th>Date</th>
-                <th>Opponent</th>
+                <th colSpan={3}></th>
                 <th>IP</th>
                 <th>H</th>
                 <th>2B</th>
@@ -136,7 +136,6 @@ export default function PitchingSection({
                 <th>Zone%</th>
                 <th>Chase%</th>
                 <th>Whiff%</th>
-                <th>Report</th>
               </tr>
             </thead>
             <tbody>
@@ -162,48 +161,46 @@ export default function PitchingSection({
                 <td>{fmt(seasonRates.chasePct)}</td>
                 <td>{fmt(seasonRates.whiffPct)}</td>
               </tr>
-              {pitchingGameEntries.map((e) => (
-                <tr key={e.id}>
-                  <td>{fmtDate(e.gameDate)}</td>
-                  <td>{e.opponentLabel}</td>
-                  <td>{fmtIP(e.outsRecorded)}</td>
-                  <td>{e.hits}</td>
-                  <td>{e.doublesAllowed}</td>
-                  <td>{e.triplesAllowed}</td>
-                  <td>{e.homeRunsAllowed}</td>
-                  <td>{e.runs}</td>
-                  <td>{e.earnedRuns}</td>
-                  <td>{e.walks}</td>
-                  <td>{e.strikeouts}</td>
-                  <td>{e.hitBatters}</td>
-                  <td>{e.stolenBasesAllowed}</td>
-                  <td>{e.caughtStealing}</td>
-                  <td>{fmt(e.era, 2)}</td>
-                  <td>{fmt(e.whip, 2)}</td>
-                  <td>{fmt(e.baa)}</td>
-                  <td>{fmt(e.kbbPct)}</td>
-                  <td>{fmt(e.zonePct)}</td>
-                  <td>{fmt(e.chasePct)}</td>
-                  <td>{fmt(e.whiffPct)}</td>
-                  <td>
-                    {e.importBatchId && (
-                      <a href={`/api/pdf-reports/${e.importBatchId}`} target="_blank" rel="noopener noreferrer">
-                        View PDF
-                      </a>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {pitchingGameEntries.length === 0 && (
-                <tr>
-                  <td colSpan={22} className="empty-cell">
-                    No entries yet.
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>
+
+        {pitchingGameEntries.length === 0 && <p className="muted">No entries yet.</p>}
+        {groupBy(pitchingGameEntries, (e) => e.id).map((g) => (
+          <CollapsibleGroup key={g[0].id} label={`${fmtDate(g[0].gameDate)} - ${g[0].opponentLabel}`}>
+            <SimpleTable
+              rows={g}
+              columns={[
+                ["outsRecorded", "IP", (r) => fmtIP(r.outsRecorded)],
+                ["hits", "H", (r) => String(r.hits)],
+                ["doublesAllowed", "2B", (r) => String(r.doublesAllowed)],
+                ["triplesAllowed", "3B", (r) => String(r.triplesAllowed)],
+                ["homeRunsAllowed", "HR", (r) => String(r.homeRunsAllowed)],
+                ["runs", "R", (r) => String(r.runs)],
+                ["earnedRuns", "ER", (r) => String(r.earnedRuns)],
+                ["walks", "BB", (r) => String(r.walks)],
+                ["strikeouts", "K", (r) => String(r.strikeouts)],
+                ["hitBatters", "HBP", (r) => String(r.hitBatters)],
+                ["stolenBasesAllowed", "SB", (r) => String(r.stolenBasesAllowed)],
+                ["caughtStealing", "CS", (r) => String(r.caughtStealing)],
+                ["era", "ERA", (r) => fmt(r.era, 2)],
+                ["whip", "WHIP", (r) => fmt(r.whip, 2)],
+                ["baa", "BAA", (r) => fmt(r.baa)],
+                ["kbbPct", "K-BB%", (r) => fmt(r.kbbPct)],
+                ["zonePct", "Zone%", (r) => fmt(r.zonePct)],
+                ["chasePct", "Chase%", (r) => fmt(r.chasePct)],
+                ["whiffPct", "Whiff%", (r) => fmt(r.whiffPct)],
+              ]}
+            />
+            {g[0].importBatchId && (
+              <p style={{ marginTop: 8 }}>
+                <a href={`/api/pdf-reports/${g[0].importBatchId}`} target="_blank" rel="noopener noreferrer">
+                  View PDF
+                </a>
+              </p>
+            )}
+          </CollapsibleGroup>
+        ))}
 
         {editable && (
           <details>
@@ -309,25 +306,30 @@ export default function PitchingSection({
 
       <div className="card card-section">
         <h2>Pitch Metrics (latest sessions)</h2>
-        <div className="table-wrap">
-          <SimpleTable
-            rows={pitcherPitchTypes}
-            columns={[
-              ["sessionDate", "Date", (r) => fmtDate(r.sessionDate)],
-              ["pitchType", "Pitch", (r) => r.pitchType],
-              ["usagePct", "Usage %", (r) => fmt(r.usagePct)],
-              ["velocityAvg", "Velo", (r) => fmt(r.velocityAvg, 1)],
-              ["spinRateAvg", "Spin", (r) => fmt(r.spinRateAvg, 0)],
-              ["inducedVertBreakAvg", "Ind. VB", (r) => fmt(r.inducedVertBreakAvg, 1)],
-              ["horzBreakAvg", "H. Break", (r) => fmt(r.horzBreakAvg, 1)],
-              ["releaseHeightAvg", "Rel Ht", (r) => fmt(r.releaseHeightAvg, 1)],
-              ["extensionAvg", "Exten.", (r) => fmt(r.extensionAvg, 1)],
-              ["vaaAvg", "VAA", (r) => fmt(r.vaaAvg, 1)],
-              ["zonePct", "Zone %", (r) => fmt(r.zonePct)],
-              ["whiffPct", "Whiff %", (r) => fmt(r.whiffPct)],
-            ]}
-          />
-        </div>
+        {pitcherPitchTypes.length === 0 && <p className="muted">No entries yet.</p>}
+        {groupBy(pitcherPitchTypes, (r) => r.sessionDate.toISOString()).map((g) => (
+          <CollapsibleGroup
+            key={g[0].sessionDate.toISOString()}
+            label={`${fmtDate(g[0].sessionDate)} - ${g[0].opponentLabel ?? "Unknown"}`}
+          >
+            <SimpleTable
+              rows={g}
+              columns={[
+                ["pitchType", "Pitch", (r) => r.pitchType],
+                ["usagePct", "Usage %", (r) => fmt(r.usagePct)],
+                ["velocityAvg", "Velo", (r) => fmt(r.velocityAvg, 1)],
+                ["spinRateAvg", "Spin", (r) => fmt(r.spinRateAvg, 0)],
+                ["inducedVertBreakAvg", "Ind. VB", (r) => fmt(r.inducedVertBreakAvg, 1)],
+                ["horzBreakAvg", "H. Break", (r) => fmt(r.horzBreakAvg, 1)],
+                ["releaseHeightAvg", "Rel Ht", (r) => fmt(r.releaseHeightAvg, 1)],
+                ["extensionAvg", "Exten.", (r) => fmt(r.extensionAvg, 1)],
+                ["vaaAvg", "VAA", (r) => fmt(r.vaaAvg, 1)],
+                ["zonePct", "Zone %", (r) => fmt(r.zonePct)],
+                ["whiffPct", "Whiff %", (r) => fmt(r.whiffPct)],
+              ]}
+            />
+          </CollapsibleGroup>
+        ))}
       </div>
 
       <div className="card card-section">

@@ -16,6 +16,17 @@ export function fmtDate(d: Date): string {
   return new Date(d).toLocaleDateString();
 }
 
+/** Groups rows by a key, preserving first-seen order — used to fold multiple rows (e.g. one per pitch type) into a single outing. */
+export function groupBy<T>(rows: T[], key: (row: T) => string): T[][] {
+  const map = new Map<string, T[]>();
+  for (const row of rows) {
+    const k = key(row);
+    if (!map.has(k)) map.set(k, []);
+    map.get(k)!.push(row);
+  }
+  return [...map.values()];
+}
+
 export function SimpleTable<T extends { id: string }>({
   rows,
   columns,

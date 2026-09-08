@@ -4,6 +4,8 @@ import { addFallStatEntry } from "@/app/admin/players/[id]/actions";
 import { HeatMapPoint } from "@/components/HeatMap";
 import { fmt, fmtDate, groupBy, normalizeHand, SimpleTable } from "@/components/profile/shared";
 import { CollapsibleGroup } from "@/components/profile/CollapsibleGroup";
+import { FallStatEntryForm } from "@/components/profile/FallStatEntryForm";
+import { FallStatEntryRow } from "@/components/profile/FallStatEntryRow";
 import HittingHeatMapSection from "@/components/profile/HittingHeatMapSection";
 
 export default function HittingSection({
@@ -104,94 +106,14 @@ export default function HittingSection({
         </div>
 
         {fallStats.length === 0 && <p className="muted">No entries yet.</p>}
-        {groupBy(fallStats, (e) => e.id).map((g) => (
-          <CollapsibleGroup key={g[0].id} label={`${fmtDate(g[0].gameDate)} - ${g[0].scrimmageLabel}`}>
-            <SimpleTable
-              rows={g}
-              columns={[
-                ["pa", "PA", (r) => String(r.pa)],
-                ["ab", "AB", (r) => String(r.ab)],
-                ["h", "H", (r) => String(r.h)],
-                ["hr", "HR", (r) => String(r.hr)],
-                ["rbi", "RBI", (r) => String(r.rbi)],
-                ["avg", "AVG", (r) => fmt(r.avg)],
-                ["obp", "OBP", (r) => fmt(r.obp)],
-                ["slg", "SLG", (r) => fmt(r.slg)],
-                ["ops", "OPS", (r) => fmt(r.ops)],
-                ["kPct", "K%", (r) => fmt(r.kPct)],
-                ["bbPct", "BB%", (r) => fmt(r.bbPct)],
-              ]}
-            />
-          </CollapsibleGroup>
+        {fallStats.map((entry) => (
+          <FallStatEntryRow key={entry.id} playerId={playerId} entry={entry} editable={editable} />
         ))}
 
         {editable && (
           <details>
             <summary>Add scrimmage entry</summary>
-            <form action={addEntry} className="form-grid" style={{ maxWidth: 480, marginTop: 14 }}>
-              <label className="field">
-                Scrimmage
-                <input className="input" name="scrimmageLabel" required />
-              </label>
-              <label className="field">
-                Date
-                <input className="input" name="gameDate" type="date" required />
-              </label>
-              <label className="field">
-                Entered by
-                <input className="input" name="enteredBy" />
-              </label>
-
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 8 }}>
-                {["pa", "ab", "r", "h", "doubles", "triples", "hr", "rbi", "so", "sb", "cs", "po", "hbp", "sac", "bb"].map((f) => (
-                  <label className="field" key={f}>
-                    {f.toUpperCase()}
-                    <input className="input" name={f} type="number" defaultValue={0} />
-                  </label>
-                ))}
-              </div>
-
-              <fieldset style={{ marginTop: 8, border: "none" }}>
-                <legend style={{ marginBottom: 8 }}>
-                  <span className="checkbox-field">
-                    <input type="checkbox" name="ratesOverridden" /> Override auto-calculated rate stats
-                  </span>
-                </legend>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
-                  {["avg", "obp", "slg", "ops", "kPct", "bbPct"].map((f) => (
-                    <label className="field" key={f}>
-                      {f.toUpperCase()}
-                      <input className="input" name={f} type="number" step="0.001" />
-                    </label>
-                  ))}
-                </div>
-                <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>
-                  Leave unchecked to auto-calculate AVG/OBP/SLG/OPS/K%/BB% from the counting stats above.
-                </p>
-              </fieldset>
-
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
-                {[
-                  ["pitchesOutOfZone", "Pitches OOZ"],
-                  ["swingsOutOfZone", "Swings OOZ"],
-                  ["chaseRate", "Chase Rate"],
-                  ["heartPitches", "Heart Pitches"],
-                  ["heartSwings", "Heart Swings"],
-                  ["movedOnRate", "Moved-On Rate"],
-                  ["overallZonePct", "Zone %"],
-                  ["qualityAtBatPct", "Quality AB %"],
-                ].map(([f, label]) => (
-                  <label className="field" key={f}>
-                    {label}
-                    <input className="input" name={f} type="number" step="0.001" />
-                  </label>
-                ))}
-              </div>
-
-              <button type="submit" className="btn btn-primary" style={{ marginTop: 8, alignSelf: "start" }}>
-                Save entry
-              </button>
-            </form>
+            <FallStatEntryForm action={addEntry} submitLabel="Save entry" />
           </details>
         )}
       </div>

@@ -16,6 +16,15 @@ export function fmtDate(d: Date): string {
   return new Date(d).toLocaleDateString();
 }
 
+/** yyyy-mm-dd for a <input type="date"> defaultValue, read back with UTC getters to match how gameDate was parsed from that same input format (new Date("yyyy-mm-dd") is UTC midnight). */
+export function toDateInputValue(d: Date): string {
+  const date = new Date(d);
+  const yyyy = date.getUTCFullYear();
+  const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(date.getUTCDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 /** Groups rows by a key, preserving first-seen order — used to fold multiple rows (e.g. one per pitch type) into a single outing. */
 export function groupBy<T>(rows: T[], key: (row: T) => string): T[][] {
   const map = new Map<string, T[]>();

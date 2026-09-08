@@ -4,14 +4,12 @@ import { addPitchingGameEntry } from "@/app/admin/players/[id]/actions";
 import { HeatMapPoint } from "@/components/HeatMap";
 import { fmt, fmtDate, groupBy, normalizeHand, SimpleTable } from "@/components/profile/shared";
 import { CollapsibleGroup } from "@/components/profile/CollapsibleGroup";
+import { PitchingGameEntryForm } from "@/components/profile/PitchingGameEntryForm";
+import { PitchingGameEntryRow } from "@/components/profile/PitchingGameEntryRow";
 import PitchingHeatMapSection from "@/components/profile/PitchingHeatMapSection";
 
 function fmtIP(outs: number): string {
   return outsToInnings(outs).toFixed(1);
-}
-
-function per9(count: number, outs: number): number | null {
-  return outs > 0 ? Math.round(((count * 9) / (outs / 3)) * 100) / 100 : null;
 }
 
 export default function PitchingSection({
@@ -173,126 +171,14 @@ export default function PitchingSection({
         </div>
 
         {pitchingGameEntries.length === 0 && <p className="muted">No entries yet.</p>}
-        {groupBy(pitchingGameEntries, (e) => e.id).map((g) => (
-          <CollapsibleGroup key={g[0].id} label={`${fmtDate(g[0].gameDate)} - ${g[0].opponentLabel}`}>
-            <SimpleTable
-              rows={g}
-              columns={[
-                ["appearances", "App", (r) => String(r.appearances)],
-                ["outsRecorded", "IP", (r) => fmtIP(r.outsRecorded)],
-                ["hits", "H", (r) => String(r.hits)],
-                [
-                  "singles",
-                  "1B",
-                  (r) => String(r.hits - r.doublesAllowed - r.triplesAllowed - r.homeRunsAllowed),
-                ],
-                ["doublesAllowed", "2B", (r) => String(r.doublesAllowed)],
-                ["triplesAllowed", "3B", (r) => String(r.triplesAllowed)],
-                ["homeRunsAllowed", "HR", (r) => String(r.homeRunsAllowed)],
-                ["walks", "BB", (r) => String(r.walks)],
-                ["strikeouts", "K", (r) => String(r.strikeouts)],
-                ["hitBatters", "HBP", (r) => String(r.hitBatters)],
-                ["runs", "R", (r) => String(r.runs)],
-                ["earnedRuns", "ER", (r) => String(r.earnedRuns)],
-                ["whip", "WHIP", (r) => fmt(r.whip, 2)],
-                ["k9", "K/9", (r) => fmt(per9(r.strikeouts, r.outsRecorded), 2)],
-                ["bb9", "BB/9", (r) => fmt(per9(r.walks, r.outsRecorded), 2)],
-                ["h9", "H/9", (r) => fmt(per9(r.hits, r.outsRecorded), 2)],
-                ["kbbRatio", "K/BB", (r) => (r.walks > 0 ? fmt(r.strikeouts / r.walks, 2) : "-")],
-                ["era", "ERA", (r) => fmt(r.era, 2)],
-                ["baa", "BAA", (r) => fmt(r.baa)],
-                ["kbbPct", "K-BB%", (r) => fmt(r.kbbPct)],
-                ["zonePct", "Zone%", (r) => fmt(r.zonePct)],
-                ["chasePct", "Chase%", (r) => fmt(r.chasePct)],
-                ["whiffPct", "Whiff%", (r) => fmt(r.whiffPct)],
-              ]}
-            />
-            {g[0].importBatchId && (
-              <p style={{ marginTop: 8 }}>
-                <a href={`/api/pdf-reports/${g[0].importBatchId}`} target="_blank" rel="noopener noreferrer">
-                  View PDF
-                </a>
-              </p>
-            )}
-          </CollapsibleGroup>
+        {pitchingGameEntries.map((entry) => (
+          <PitchingGameEntryRow key={entry.id} playerId={playerId} entry={entry} editable={editable} />
         ))}
 
         {editable && (
           <details>
             <summary>Add outing</summary>
-            <form action={addEntry} className="form-grid" style={{ maxWidth: 480, marginTop: 14 }}>
-              <label className="field">
-                Opponent
-                <input className="input" name="opponentLabel" required />
-              </label>
-              <label className="field">
-                Date
-                <input className="input" name="gameDate" type="date" required />
-              </label>
-              <label className="field">
-                Entered by
-                <input className="input" name="enteredBy" />
-              </label>
-              <label className="field">
-                Appearances
-                <input className="input" name="appearances" type="number" defaultValue={1} min={1} />
-              </label>
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                <label className="field">
-                  IP (whole innings)
-                  <input className="input" name="ipWhole" type="number" defaultValue={0} min={0} />
-                </label>
-                <label className="field">
-                  + outs (0, 1, or 2)
-                  <input className="input" name="ipPartial" type="number" defaultValue={0} min={0} max={2} />
-                </label>
-              </div>
-
-              <p className="faint" style={{ fontSize: 12, marginTop: 4, marginBottom: -4 }}>
-                Box score — WHIP and K/9, BB/9, H/9, K/BB are calculated automatically from these.
-              </p>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
-                {[
-                  ["hits", "Hits"],
-                  ["doublesAllowed", "2B"],
-                  ["triplesAllowed", "3B"],
-                  ["homeRunsAllowed", "HR"],
-                  ["strikeouts", "K"],
-                  ["walks", "BB"],
-                  ["hitBatters", "HBP"],
-                ].map(([f, label]) => (
-                  <label className="field" key={f}>
-                    {label}
-                    <input className="input" name={f} type="number" defaultValue={0} />
-                  </label>
-                ))}
-              </div>
-
-              <fieldset style={{ marginTop: 8, border: "none" }}>
-                <legend style={{ marginBottom: 8 }}>
-                  <span className="checkbox-field">
-                    <input type="checkbox" name="ratesOverridden" /> Override auto-calculated rate stats
-                  </span>
-                </legend>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
-                  {["era", "whip", "baa", "kbbPct"].map((f) => (
-                    <label className="field" key={f}>
-                      {f === "kbbPct" ? "K-BB%" : f.toUpperCase()}
-                      <input className="input" name={f} type="number" step="0.001" />
-                    </label>
-                  ))}
-                </div>
-                <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>
-                  Leave unchecked to auto-calculate WHIP from the box score above. ERA/BAA/K-BB% aren&apos;t
-                  derivable from these counts alone — enter them here if you have them.
-                </p>
-              </fieldset>
-
-              <button type="submit" className="btn btn-primary" style={{ marginTop: 8, alignSelf: "start" }}>
-                Save outing
-              </button>
-            </form>
+            <PitchingGameEntryForm action={addEntry} submitLabel="Save outing" />
           </details>
         )}
       </div>

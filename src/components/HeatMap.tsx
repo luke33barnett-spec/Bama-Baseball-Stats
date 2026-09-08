@@ -23,11 +23,14 @@ export interface HeatMapPoint {
 type Metric = "avg" | "slg" | "whiff" | "pitches";
 
 const METRIC_LABEL: Record<Metric, string> = { avg: "AVG", slg: "SLG", whiff: "Whiff %", pitches: "Pitches" };
-// Baseball-realistic ceiling for each rate metric — the value that maps to
-// the top of the color scale, not a literal cap on the number itself.
-// "pitches" has no fixed ceiling; it's normalized to this dataset's own
-// busiest spot instead (computed at render time).
-const METRIC_DOMAIN_MAX: Record<Exclude<Metric, "pitches">, number> = { avg: 0.5, slg: 1.0, whiff: 0.6 };
+// Floor/ceiling for each rate metric's color scale — the values that map to
+// the bottom (blue) and top (red) of the gradient, not a literal min/max on
+// the number itself. Matches the .100/.300/.500 (AVG) and .200/.550/.900
+// (SLG) scale used on the team's TruMedia heat maps. "pitches" has no fixed
+// ceiling; it's normalized to this dataset's own busiest spot instead
+// (computed at render time).
+const METRIC_DOMAIN_MIN: Record<Exclude<Metric, "pitches">, number> = { avg: 0.1, slg: 0.2, whiff: 0 };
+const METRIC_DOMAIN_MAX: Record<Exclude<Metric, "pitches">, number> = { avg: 0.5, slg: 0.9, whiff: 0.6 };
 
 const HIT_RESULTS = new Set(["Single", "Double", "Triple", "HomeRun"]);
 
@@ -204,6 +207,7 @@ export default function HeatMap({
     return { cells, maxDensity };
   }, [visible]);
 
+  const domainMin = metric === "pitches" ? 0 : METRIC_DOMAIN_MIN[metric];
   const domainMax = metric === "pitches" ? Math.max(grid.maxDensity, 0.001) : METRIC_DOMAIN_MAX[metric];
 
   useEffect(() => {
@@ -230,7 +234,7 @@ export default function HeatMap({
       if (value === null) {
         rgb = [200, 198, 196];
       } else {
-        rgb = turboColor(Math.min(1, value / domainMax));
+        rgb = turboColor((value - domainMin) / (domainMax - domainMin));
       }
       const o = i * 4;
       img.data[o] = rgb[0];
@@ -266,7 +270,7 @@ export default function HeatMap({
     ctx.setLineDash([4, 3]);
     ctx.strokeRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
     ctx.setLineDash([]);
-  }, [grid, metric, domainMax]);
+  }, [grid, metric, domainMin, domainMax]);
 
   const hoverField = hover ? evaluateField(hover.x, hover.z, visible) : null;
   const metricLabel = metric === "pitches" ? "Pitches" : perspective ? `${METRIC_LABEL[metric]} ${perspective}` : METRIC_LABEL[metric];
@@ -280,10 +284,10 @@ export default function HeatMap({
 
   const legendTicks: string[] =
     metric === "pitches"
-      ? [0, domainMax / 2, domainMax].map((v) => v.toFixed(1))
+      ? [domainMin, domainMax / 2, domainMax].map((v) => v.toFixed(1))
       : metric === "whiff"
-        ? [0, domainMax / 2, domainMax].map((v) => `${Math.round(v * 100)}%`)
-        : [0, domainMax / 2, domainMax].map((v) => v.toFixed(3).replace(/^0\./, "."));
+        ? [domainMin, domainMax / 2, domainMax].map((v) => `${Math.round(v * 100)}%`)
+        : [domainMin, (domainMin + domainMax) / 2, domainMax].map((v) => v.toFixed(3).replace(/^0\./, "."));
 
   return (
     <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>

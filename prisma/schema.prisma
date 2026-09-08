@@ -54,8 +54,6 @@ model Player {
   pitchingGameEntries   PitchingGameEntry[]
   pitcherPitchTypes     PitcherPitchTypeSession[]
   pitcherPitchEvents    PitcherPitchEvent[]
-  hitterGameStats       HitterGameStats[]
-  pitcherGameStats      PitcherGameStats[]
   motorPreferences      MotorPreferencesProfile?
   mavenProfile          MavenProfile?
 
@@ -137,8 +135,6 @@ model ImportBatch {
   pitcherPitchTypes   PitcherPitchTypeSession[]
   pitcherPitchEvents  PitcherPitchEvent[]
   pitchingGameEntries PitchingGameEntry[]
-  hitterGameStats     HitterGameStats[]
-  pitcherGameStats    PitcherGameStats[]
 
   @@map("import_batches")
 }
@@ -360,68 +356,6 @@ model PitcherPitchEvent {
 
   @@index([playerId])
   @@map("pitcher_pitch_events")
-}
-
-// Box-score counting stats derived automatically from a Trackman CSV import
-// (see aggregateHitterGameStats in src/lib/trackman.ts) — a computed
-// equivalent of FallStatEntry (which is always hand-entered), one row per
-// player per session date. RBI is an approximation; runs scored isn't
-// computed at all (see that function's doc comment for why).
-model HitterGameStats {
-  id            String      @id @default(cuid())
-  playerId      String      @map("player_id")
-  player        Player      @relation(fields: [playerId], references: [id], onDelete: Cascade)
-  importBatchId String      @map("import_batch_id")
-  importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
-  sessionDate   DateTime    @map("session_date")
-  opponentLabel String      @map("opponent_label")
-
-  pa      Int @default(0)
-  ab      Int @default(0)
-  h       Int @default(0)
-  doubles Int @default(0)
-  triples Int @default(0)
-  hr      Int @default(0)
-  bb      Int @default(0)
-  hbp     Int @default(0)
-  so      Int @default(0)
-  rbi     Int @default(0)
-
-  avg Float?
-  obp Float?
-  slg Float?
-  ops Float?
-
-  @@index([playerId])
-  @@map("hitter_game_stats")
-}
-
-// Box-score counting stats derived automatically from a Trackman CSV import
-// (see aggregatePitcherGameStats in src/lib/trackman.ts) — a computed
-// equivalent of PitchingGameEntry (which is hand-entered or PDF-derived),
-// one row per pitcher per session date. Runs are assumed earned, same
-// documented assumption as the PDF importer.
-model PitcherGameStats {
-  id            String      @id @default(cuid())
-  playerId      String      @map("player_id")
-  player        Player      @relation(fields: [playerId], references: [id], onDelete: Cascade)
-  importBatchId String      @map("import_batch_id")
-  importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
-  sessionDate   DateTime    @map("session_date")
-  opponentLabel String      @map("opponent_label")
-
-  outsRecorded Int @default(0) @map("outs_recorded")
-  hits         Int @default(0)
-  walks        Int @default(0)
-  strikeouts   Int @default(0)
-  hitBatters   Int @default(0) @map("hit_batters")
-  runs         Int @default(0)
-
-  era  Float?
-  whip Float?
-
-  @@index([playerId])
-  @@map("pitcher_game_stats")
 }
 
 // One-time profiles: entered once per player, editable anytime, not tied to

@@ -19,8 +19,6 @@ export default async function AdminPlayerPage({ params }: { params: Promise<{ id
     pitchingGameEntries,
     pitcherPitchTypes,
     pitcherPitchEvents,
-    hitterGameStats,
-    pitcherGameStats,
     motorPreferences,
     mavenProfile,
   ] = await Promise.all([
@@ -32,8 +30,6 @@ export default async function AdminPlayerPage({ params }: { params: Promise<{ id
     prisma.pitchingGameEntry.findMany({ where: { playerId: id }, orderBy: { gameDate: "desc" } }),
     prisma.pitcherPitchTypeSession.findMany({ where: { playerId: id }, orderBy: { sessionDate: "desc" }, take: 40 }),
     prisma.pitcherPitchEvent.findMany({ where: { playerId: id }, orderBy: { sessionDate: "desc" }, take: 500 }),
-    prisma.hitterGameStats.findMany({ where: { playerId: id }, orderBy: { sessionDate: "desc" } }),
-    prisma.pitcherGameStats.findMany({ where: { playerId: id }, orderBy: { sessionDate: "desc" } }),
     prisma.motorPreferencesProfile.findUnique({ where: { playerId: id } }),
     prisma.mavenProfile.findUnique({ where: { playerId: id } }),
   ]);
@@ -50,8 +46,6 @@ export default async function AdminPlayerPage({ params }: { params: Promise<{ id
         pitchingGameEntries={pitchingGameEntries}
         pitcherPitchTypes={pitcherPitchTypes}
         pitcherPitchEvents={pitcherPitchEvents}
-        hitterGameStats={hitterGameStats}
-        pitcherGameStats={pitcherGameStats}
         motorPreferences={motorPreferences}
         mavenProfile={mavenProfile}
         editable

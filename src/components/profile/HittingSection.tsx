@@ -1,10 +1,10 @@
-import { FallStatEntry, HitterPitchRate, HitterExitData, HitterBatTracking, PitchEvent, HitterGameStats } from "@/generated/prisma/client";
+import { FallStatEntry, HitterPitchRate, HitterExitData, HitterBatTracking, PitchEvent } from "@/generated/prisma/client";
 import { computeRates } from "@/lib/fallStats";
 import { addFallStatEntry } from "@/app/admin/players/[id]/actions";
 import { HeatMapPoint } from "@/components/HeatMap";
 import { fmt, fmtDate, groupBy, normalizeHand, SimpleTable } from "@/components/profile/shared";
 import { CollapsibleGroup } from "@/components/profile/CollapsibleGroup";
-import HittingTrackmanSection from "@/components/profile/HittingTrackmanSection";
+import HittingHeatMapSection from "@/components/profile/HittingHeatMapSection";
 
 export default function HittingSection({
   playerId,
@@ -13,7 +13,6 @@ export default function HittingSection({
   exitData,
   batTracking,
   pitchEvents,
-  gameStats,
   editable,
 }: {
   playerId: string;
@@ -22,7 +21,6 @@ export default function HittingSection({
   exitData: HitterExitData[];
   batTracking: HitterBatTracking[];
   pitchEvents: PitchEvent[];
-  gameStats: HitterGameStats[];
   editable: boolean;
 }) {
   const totals = fallStats.reduce(
@@ -265,7 +263,7 @@ export default function HittingSection({
         ))}
       </div>
 
-      <HittingTrackmanSection gameStats={gameStats} pitches={heatMapPoints} />
+      <HittingHeatMapSection pitches={heatMapPoints} />
     </>
   );
 }

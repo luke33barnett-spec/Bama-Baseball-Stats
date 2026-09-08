@@ -2,8 +2,6 @@ import { prisma } from "@/lib/prisma";
 import { parseCsvRecords } from "@/lib/csv";
 import { resolveBatter, resolvePitcher } from "@/lib/playerMatching";
 import {
-  aggregateHitterGameStats,
-  aggregatePitcherGameStats,
   aggregatePitcherSession,
   aggregateSession,
   deriveOpponentLabel,
@@ -113,13 +111,6 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
             data: { playerId: player.id, importBatchId: batch.id, sessionDate, opponentLabel, ...batTracking },
           });
         }
-
-        const gameStats = aggregateHitterGameStats(dateRows);
-        if (gameStats.pa > 0) {
-          await prisma.hitterGameStats.create({
-            data: { playerId: player.id, importBatchId: batch.id, sessionDate, opponentLabel, ...gameStats },
-          });
-        }
       }
     }
 
@@ -172,13 +163,6 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
         for (const metrics of pitchTypeMetrics) {
           await prisma.pitcherPitchTypeSession.create({
             data: { playerId: player.id, importBatchId: batch.id, sessionDate, opponentLabel, ...metrics },
-          });
-        }
-
-        const gameStats = aggregatePitcherGameStats(dateRows);
-        if (gameStats.outsRecorded > 0 || gameStats.walks > 0 || gameStats.hitBatters > 0) {
-          await prisma.pitcherGameStats.create({
-            data: { playerId: player.id, importBatchId: batch.id, sessionDate, opponentLabel, ...gameStats },
           });
         }
       }

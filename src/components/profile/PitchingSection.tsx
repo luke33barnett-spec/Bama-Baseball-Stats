@@ -1,10 +1,10 @@
-import { PitchingGameEntry, PitcherPitchTypeSession, PitcherPitchEvent, PitcherGameStats } from "@/generated/prisma/client";
+import { PitchingGameEntry, PitcherPitchTypeSession, PitcherPitchEvent } from "@/generated/prisma/client";
 import { computePitchingRates, outsToInnings } from "@/lib/pitchingStats";
 import { addPitchingGameEntry } from "@/app/admin/players/[id]/actions";
 import { HeatMapPoint } from "@/components/HeatMap";
 import { fmt, fmtDate, groupBy, normalizeHand, SimpleTable } from "@/components/profile/shared";
 import { CollapsibleGroup } from "@/components/profile/CollapsibleGroup";
-import PitchingTrackmanSection from "@/components/profile/PitchingTrackmanSection";
+import PitchingHeatMapSection from "@/components/profile/PitchingHeatMapSection";
 
 function fmtIP(outs: number): string {
   return outsToInnings(outs).toFixed(1);
@@ -19,14 +19,12 @@ export default function PitchingSection({
   pitchingGameEntries,
   pitcherPitchTypes,
   pitcherPitchEvents,
-  gameStats,
   editable,
 }: {
   playerId: string;
   pitchingGameEntries: PitchingGameEntry[];
   pitcherPitchTypes: PitcherPitchTypeSession[];
   pitcherPitchEvents: PitcherPitchEvent[];
-  gameStats: PitcherGameStats[];
   editable: boolean;
 }) {
   const totals = pitchingGameEntries.reduce(
@@ -307,7 +305,7 @@ export default function PitchingSection({
         ))}
       </div>
 
-      <PitchingTrackmanSection gameStats={gameStats} pitches={heatMapPoints} />
+      <PitchingHeatMapSection pitches={heatMapPoints} />
     </>
   );
 }

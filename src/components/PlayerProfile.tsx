@@ -8,8 +8,6 @@ import {
   PitchingGameEntry,
   PitcherPitchTypeSession,
   PitcherPitchEvent,
-  HitterGameStats,
-  PitcherGameStats,
   MotorPreferencesProfile,
   MavenProfile,
 } from "@/generated/prisma/client";
@@ -29,8 +27,6 @@ export default function PlayerProfile({
   pitchingGameEntries,
   pitcherPitchTypes,
   pitcherPitchEvents,
-  hitterGameStats,
-  pitcherGameStats,
   motorPreferences,
   mavenProfile,
   editable,
@@ -44,8 +40,6 @@ export default function PlayerProfile({
   pitchingGameEntries: PitchingGameEntry[];
   pitcherPitchTypes: PitcherPitchTypeSession[];
   pitcherPitchEvents: PitcherPitchEvent[];
-  hitterGameStats: HitterGameStats[];
-  pitcherGameStats: PitcherGameStats[];
   motorPreferences: MotorPreferencesProfile | null;
   mavenProfile: MavenProfile | null;
   editable: boolean;
@@ -54,14 +48,8 @@ export default function PlayerProfile({
   const mavenNotes = (mavenProfile?.data as { notes?: string } | undefined)?.notes ?? "";
 
   const hasHittingData =
-    fallStats.length > 0 ||
-    pitchRates.length > 0 ||
-    exitData.length > 0 ||
-    batTracking.length > 0 ||
-    pitchEvents.length > 0 ||
-    hitterGameStats.length > 0;
-  const hasPitchingData =
-    pitchingGameEntries.length > 0 || pitcherPitchTypes.length > 0 || pitcherPitchEvents.length > 0 || pitcherGameStats.length > 0;
+    fallStats.length > 0 || pitchRates.length > 0 || exitData.length > 0 || batTracking.length > 0 || pitchEvents.length > 0;
+  const hasPitchingData = pitchingGameEntries.length > 0 || pitcherPitchTypes.length > 0 || pitcherPitchEvents.length > 0;
   const { showHitting, showPitching } = classifyPlayerRole({
     position: player.position,
     trackmanId: player.trackmanId,
@@ -89,7 +77,6 @@ export default function PlayerProfile({
           exitData={exitData}
           batTracking={batTracking}
           pitchEvents={pitchEvents}
-          gameStats={hitterGameStats}
           editable={editable}
         />
       )}
@@ -100,7 +87,6 @@ export default function PlayerProfile({
           pitchingGameEntries={pitchingGameEntries}
           pitcherPitchTypes={pitcherPitchTypes}
           pitcherPitchEvents={pitcherPitchEvents}
-          gameStats={pitcherGameStats}
           editable={editable}
         />
       )}

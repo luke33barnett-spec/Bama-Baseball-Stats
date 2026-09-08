@@ -300,8 +300,34 @@ textarea.input:focus {
 
 .table-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border-radius: var(--radius);
   border: 1px solid var(--border-soft);
+  scrollbar-width: thin;
+  scrollbar-color: var(--crimson-light) transparent;
+  /* Fading edges hint that a wide table scrolls sideways — the same table
+     that's fine on desktop can be several screens wide on a phone. */
+  background:
+    linear-gradient(to right, var(--surface) 30%, rgba(255, 255, 255, 0)) local,
+    linear-gradient(to right, rgba(255, 255, 255, 0), var(--surface) 70%) 100% 0 / 100% 100% local,
+    linear-gradient(to right, rgba(28, 26, 26, 0.12), rgba(28, 26, 26, 0)) scroll,
+    linear-gradient(to left, rgba(28, 26, 26, 0.12), rgba(28, 26, 26, 0)) 100% 0 / 100% 100% scroll;
+  background-repeat: no-repeat;
+  background-color: var(--surface);
+  background-size: 24px 100%, 24px 100%, 10px 100%, 10px 100%;
+}
+
+.table-wrap::-webkit-scrollbar {
+  height: 6px;
+}
+
+.table-wrap::-webkit-scrollbar-thumb {
+  background: var(--crimson-light);
+  border-radius: 999px;
+}
+
+.table-wrap::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 table.stats-table {
@@ -448,4 +474,39 @@ details[open] > summary::before {
   background: var(--surface);
   color: var(--crimson);
   box-shadow: var(--shadow-sm);
+}
+
+/* Mobile */
+
+@media (max-width: 640px) {
+  .app-header {
+    padding: 12px 16px;
+  }
+
+  .main {
+    padding: 20px 14px 48px;
+  }
+
+  h1 {
+    font-size: 23px;
+  }
+
+  .card {
+    padding: 16px 14px;
+    border-radius: var(--radius);
+  }
+
+  .card-section {
+    margin-bottom: 28px;
+  }
+
+  table.stats-table th,
+  table.stats-table td {
+    padding: 8px 9px;
+    font-size: 13px;
+  }
+
+  .auth-card {
+    padding: 26px 20px;
+  }
 }

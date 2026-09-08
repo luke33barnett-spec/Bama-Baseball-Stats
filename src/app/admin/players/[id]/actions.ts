@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { computeRates, FallStatCounts } from "@/lib/fallStats";
-import { computePitchingRates, inningsToOuts } from "@/lib/pitchingStats";
+import { inningsToOuts } from "@/lib/pitchingStats";
 
 function num(formData: FormData, key: string): number {
   const raw = formData.get(key);
@@ -86,41 +86,30 @@ export async function addFallStatEntry(playerId: string, formData: FormData) {
   revalidatePath(`/admin/players/${playerId}`);
 }
 
+/**
+ * Manual pitching entry, deliberately narrow: App, IP, Hits, 2B/3B/HR,
+ * K, BB, HBP — the counts a coach can realistically track by hand without
+ * a Trackman feed. Singles aren't asked for directly (derived as
+ * Hits - 2B - 3B - HR at display time). WHIP is the only rate stored here
+ * (mechanically derivable from IP/H/BB, no judgment call involved); ERA
+ * needs earned-run data this form doesn't collect, so it's left null
+ * rather than silently computing a false 0.00 — same for BAA/K-BB%/Zone%/
+ * Chase%/Whiff%, which need batters-faced and pitch-location counts this
+ * form doesn't ask for either. Those richer stats still come through
+ * fine from a PDF report upload, which does have the data for them.
+ */
 export async function addPitchingGameEntry(playerId: string, formData: FormData) {
   await requireAdmin();
 
   const outsRecorded = inningsToOuts(num(formData, "ipWhole"), num(formData, "ipPartial"));
   const hits = num(formData, "hits");
   const walks = num(formData, "walks");
-  const earnedRuns = num(formData, "earnedRuns");
   const strikeouts = num(formData, "strikeouts");
   const hitBatters = num(formData, "hitBatters");
-  const sacrificesAllowed = num(formData, "sacrificesAllowed");
-  const pitches = optNum(formData, "pitches");
-  const battersFaced = optNum(formData, "battersFaced");
-  const pitchesInZone = optNum(formData, "pitchesInZone");
-  const pitchesOutOfZone = optNum(formData, "pitchesOutOfZone");
-  const swings = optNum(formData, "swings");
-  const swingsOutOfZone = optNum(formData, "swingsOutOfZone");
-  const whiffs = optNum(formData, "whiffs");
+  const appearances = Math.max(1, num(formData, "appearances") || 1);
 
-  const overridden = formData.get("ratesOverridden") === "on";
-  const computed = computePitchingRates({
-    outs: outsRecorded,
-    earnedRuns,
-    walks,
-    hits,
-    strikeouts,
-    hitBatters,
-    sacrificesAllowed,
-    battersFaced,
-    pitches,
-    pitchesInZone,
-    pitchesOutOfZone,
-    swings,
-    swingsOutOfZone,
-    whiffs,
-  });
+  const innings = outsRecorded / 3;
+  const whip = innings > 0 ? Math.round(((hits + walks) / innings) * 100) / 100 : null;
 
   await prisma.pitchingGameEntry.create({
     data: {
@@ -128,39 +117,18 @@ export async function addPitchingGameEntry(playerId: string, formData: FormData)
       opponentLabel: String(formData.get("opponentLabel") ?? "").trim(),
       gameDate: new Date(String(formData.get("gameDate"))),
       enteredBy: String(formData.get("enteredBy") ?? "").trim() || null,
+      appearances,
 
       outsRecorded,
-      pitches,
-      battersFaced,
       hits,
       doublesAllowed: num(formData, "doublesAllowed"),
       triplesAllowed: num(formData, "triplesAllowed"),
       homeRunsAllowed: num(formData, "homeRunsAllowed"),
-      runs: num(formData, "runs"),
-      earnedRuns,
       walks,
       strikeouts,
       hitBatters,
-      stolenBasesAllowed: num(formData, "stolenBasesAllowed"),
-      caughtStealing: num(formData, "caughtStealing"),
-      sacrificesAllowed,
 
-      balls: optNum(formData, "balls"),
-      strikesThrown: optNum(formData, "strikesThrown"),
-      swings,
-      whiffs,
-      pitchesInZone,
-      pitchesOutOfZone,
-      swingsOutOfZone,
-
-      ratesOverridden: overridden,
-      era: overridden ? optNum(formData, "era") : computed.era,
-      whip: overridden ? optNum(formData, "whip") : computed.whip,
-      baa: overridden ? optNum(formData, "baa") : computed.baa,
-      kbbPct: overridden ? optNum(formData, "kbbPct") : computed.kbbPct,
-      zonePct: overridden ? optNum(formData, "zonePct") : computed.zonePct,
-      chasePct: overridden ? optNum(formData, "chasePct") : computed.chasePct,
-      whiffPct: overridden ? optNum(formData, "whiffPct") : computed.whiffPct,
+      whip,
     },
   });
 

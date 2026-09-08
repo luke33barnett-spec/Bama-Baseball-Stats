@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { defaultPasswordFor, generateLoginIdentifier, hashPassword } from "@/lib/players";
-import { normalizePitchType } from "@/lib/trackman";
 import { ROSTER_2026 } from "@/lib/roster2026";
 
 export async function createPlayer(formData: FormData) {
@@ -141,44 +140,4 @@ export async function importRoster2026() {
 
   revalidatePath("/admin/players");
   return { created, updated };
-}
-
-/**
- * One-time cleanup for data imported before pitch-type casing was
- * normalized at import time (see normalizePitchType in src/lib/trackman.ts)
- * — e.g. "Changeup" and "ChangeUp" showing up as two separate pitch types
- * on a heat map's filter chips. Renames in place; safe to re-run (a no-op
- * once everything's already canonical).
- */
-async function renamePitchTypes(rows: { pitchType: string | null }[], rename: (from: string, to: string) => Promise<number>) {
-  let renamed = 0;
-  for (const { pitchType } of rows) {
-    const canonical = normalizePitchType(pitchType);
-    if (pitchType && canonical && canonical !== pitchType) {
-      renamed += await rename(pitchType, canonical);
-    }
-  }
-  return renamed;
-}
-
-export async function normalizePitchTypeCasing() {
-  await requireAdmin();
-
-  let renamed = 0;
-
-  renamed += await renamePitchTypes(
-    await prisma.pitchEvent.findMany({ where: { pitchType: { not: null } }, select: { pitchType: true }, distinct: ["pitchType"] }),
-    async (from, to) => (await prisma.pitchEvent.updateMany({ where: { pitchType: from }, data: { pitchType: to } })).count
-  );
-  renamed += await renamePitchTypes(
-    await prisma.pitcherPitchEvent.findMany({ where: { pitchType: { not: null } }, select: { pitchType: true }, distinct: ["pitchType"] }),
-    async (from, to) => (await prisma.pitcherPitchEvent.updateMany({ where: { pitchType: from }, data: { pitchType: to } })).count
-  );
-  renamed += await renamePitchTypes(
-    await prisma.pitcherPitchTypeSession.findMany({ select: { pitchType: true }, distinct: ["pitchType"] }),
-    async (from, to) => (await prisma.pitcherPitchTypeSession.updateMany({ where: { pitchType: from }, data: { pitchType: to } })).count
-  );
-
-  revalidatePath("/admin/players");
-  return { renamed };
 }

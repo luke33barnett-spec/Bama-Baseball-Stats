@@ -4,7 +4,6 @@ import { createPlayer } from "./actions";
 import CsvUploadForm from "@/components/CsvUploadForm";
 import ImportRosterButton from "@/components/ImportRosterButton";
 import DeleteUploadButton from "@/components/DeleteUploadButton";
-import NormalizePitchTypesButton from "@/components/NormalizePitchTypesButton";
 
 const DATA_TYPE_LABEL: Record<string, string> = {
   trackman_csv: "Trackman CSV",
@@ -109,7 +108,6 @@ export default async function PlayersPage() {
         <div style={{ display: "grid", gap: 16 }}>
           <ImportRosterButton />
           <CsvUploadForm />
-          <NormalizePitchTypesButton />
         </div>
       </div>
 

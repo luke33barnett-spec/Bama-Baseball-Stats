@@ -72,12 +72,25 @@ export interface TrackmanRow {
   horizontalAttackAngle: number | null;
   pitcherThrows: string | null; // "Left" / "Right" — the opposing pitcher's handedness
   pitcherTeam: string; // opposing team code, or OUR_TEAM_CODE on an intrasquad row
+  korBB: "Strikeout" | "Walk" | null;
+  outsOnPlay: number;
+  runsScored: number;
 }
 
 function num(raw: string | undefined): number | null {
   if (!raw) return null;
   const n = Number(raw);
   return Number.isFinite(n) ? n : null;
+}
+
+function intOrZero(raw: string | undefined): number {
+  const n = num(raw);
+  return n !== null ? Math.round(n) : 0;
+}
+
+function korBBOf(record: Record<string, string>): "Strikeout" | "Walk" | null {
+  const raw = record["korbb"];
+  return raw === "Strikeout" || raw === "Walk" ? raw : null;
 }
 
 export function parseTrackmanRow(record: Record<string, string>): TrackmanRow | null {
@@ -108,6 +121,9 @@ export function parseTrackmanRow(record: Record<string, string>): TrackmanRow | 
     horizontalAttackAngle: num(record["horizontalattackangle"]),
     pitcherThrows: record["pitcherthrows"] || null,
     pitcherTeam: record["pitcherteam"] || OUR_TEAM_CODE,
+    korBB: korBBOf(record),
+    outsOnPlay: intOrZero(record["outsonplay"]),
+    runsScored: intOrZero(record["runsscored"]),
   };
 }
 
@@ -267,6 +283,82 @@ export function aggregateSession(rows: TrackmanRow[]): SessionAggregate {
   return { pitchRates, exitData, batTracking };
 }
 
+// A play result that represents a baserunning event mid-plate-appearance
+// rather than something the batter did — excluded from AB/PA/RBI counting.
+const NON_BATTING_PLAY_RESULTS = new Set(["StolenBase", "CaughtStealing"]);
+
+function isBattedBallOutcome(playResult: string | null): boolean {
+  return playResult !== null && !NON_BATTING_PLAY_RESULTS.has(playResult);
+}
+
+export interface HitterGameStatsAgg {
+  pa: number;
+  ab: number;
+  h: number;
+  doubles: number;
+  triples: number;
+  hr: number;
+  bb: number;
+  hbp: number;
+  so: number;
+  rbi: number;
+  avg: number | null;
+  obp: number | null;
+  slg: number | null;
+  ops: number | null;
+}
+
+/**
+ * Derives box-score counting stats for one player's plate appearances in a
+ * session from raw pitch-by-pitch rows. RBI is approximated as the sum of
+ * RunsScored on each plate-appearance-ending pitch (a walk, HBP, or batted-
+ * ball result) — matches official RBI except for rare edge cases (e.g. a
+ * run scoring on a force play elsewhere isn't credited to the batter, and
+ * this can't tell that apart). Runs scored *by* this player as a baserunner
+ * aren't computed at all — that needs full base-state tracking across the
+ * half-inning, which a pitch-by-pitch export doesn't carry.
+ */
+export function aggregateHitterGameStats(rows: TrackmanRow[]): HitterGameStatsAgg {
+  const isPAEnding = (r: TrackmanRow) =>
+    isBattedBallOutcome(r.playResult) || r.korBB === "Walk" || r.korBB === "Strikeout" || r.pitchCall === "HitByPitch";
+
+  const pa = rows.filter(isPAEnding).length;
+
+  const abRows = rows.filter((r) => (isBattedBallOutcome(r.playResult) && r.playResult !== "Sacrifice") || r.korBB === "Strikeout");
+  const ab = abRows.length;
+  const totalBases = abRows.reduce((sum, r) => sum + (totalBasesFor(r.playResult) ?? 0), 0);
+  const h = abRows.filter((r) => (totalBasesFor(r.playResult) ?? 0) > 0).length;
+  const doubles = abRows.filter((r) => r.playResult === "Double").length;
+  const triples = abRows.filter((r) => r.playResult === "Triple").length;
+  const hr = abRows.filter((r) => r.playResult === "HomeRun").length;
+  const bb = rows.filter((r) => r.korBB === "Walk").length;
+  const hbp = rows.filter((r) => r.pitchCall === "HitByPitch").length;
+  const so = rows.filter((r) => r.korBB === "Strikeout").length;
+  const rbi = rows.filter(isPAEnding).reduce((sum, r) => sum + r.runsScored, 0);
+
+  const obpDenom = ab + bb + hbp;
+  const avgVal = ab > 0 ? round(h / ab) : null;
+  const obpVal = obpDenom > 0 ? round((h + bb + hbp) / obpDenom) : null;
+  const slgVal = ab > 0 ? round(totalBases / ab) : null;
+
+  return {
+    pa,
+    ab,
+    h,
+    doubles,
+    triples,
+    hr,
+    bb,
+    hbp,
+    so,
+    rbi,
+    avg: avgVal,
+    obp: obpVal,
+    slg: slgVal,
+    ops: obpVal !== null && slgVal !== null ? round(obpVal + slgVal) : null,
+  };
+}
+
 export interface TrackmanPitcherRow {
   date: string;
   pitcherId: string;
@@ -286,6 +378,9 @@ export interface TrackmanPitcherRow {
   vaa: number | null;
   exitVelocity: number | null;
   batterTeam: string; // opposing team code, or OUR_TEAM_CODE on an intrasquad row
+  korBB: "Strikeout" | "Walk" | null;
+  outsOnPlay: number;
+  runsScored: number;
 }
 
 export function parseTrackmanPitcherRow(record: Record<string, string>): TrackmanPitcherRow | null {
@@ -319,6 +414,9 @@ export function parseTrackmanPitcherRow(record: Record<string, string>): Trackma
     vaa: num(record["vertapprangle"]),
     exitVelocity: num(record["exitspeed"]),
     batterTeam: record["batterteam"] || OUR_TEAM_CODE,
+    korBB: korBBOf(record),
+    outsOnPlay: intOrZero(record["outsonplay"]),
+    runsScored: intOrZero(record["runsscored"]),
   };
 }
 
@@ -371,4 +469,45 @@ export function aggregatePitcherSession(rows: TrackmanPitcherRow[]): PitchTypeMe
       whiffPct: swings.length > 0 ? round(whiffs.length / swings.length) : null,
     };
   });
+}
+
+export interface PitcherGameStatsAgg {
+  outsRecorded: number;
+  hits: number;
+  walks: number;
+  strikeouts: number;
+  hitBatters: number;
+  runs: number;
+  era: number | null;
+  whip: number | null;
+}
+
+/**
+ * Derives box-score counting stats for one pitcher's outing from raw
+ * pitch-by-pitch rows. Runs are assumed earned (this data has no way to
+ * distinguish earned from unearned), matching the same assumption the PDF
+ * report importer documents for the same reason.
+ */
+export function aggregatePitcherGameStats(rows: TrackmanPitcherRow[]): PitcherGameStatsAgg {
+  const isPAEnding = (r: TrackmanPitcherRow) =>
+    isBattedBallOutcome(r.playResult) || r.korBB === "Walk" || r.korBB === "Strikeout" || r.pitchCall === "HitByPitch";
+
+  const outsRecorded = rows.reduce((sum, r) => sum + r.outsOnPlay, 0) + rows.filter((r) => r.korBB === "Strikeout").length;
+  const hits = rows.filter((r) => isBattedBallOutcome(r.playResult) && (totalBasesFor(r.playResult) ?? 0) > 0).length;
+  const walks = rows.filter((r) => r.korBB === "Walk").length;
+  const strikeouts = rows.filter((r) => r.korBB === "Strikeout").length;
+  const hitBatters = rows.filter((r) => r.pitchCall === "HitByPitch").length;
+  const runs = rows.filter(isPAEnding).reduce((sum, r) => sum + r.runsScored, 0);
+
+  const innings = outsRecorded / 3;
+  return {
+    outsRecorded,
+    hits,
+    walks,
+    strikeouts,
+    hitBatters,
+    runs,
+    era: innings > 0 ? round((runs * 9) / innings, 2) : null,
+    whip: innings > 0 ? round((hits + walks) / innings, 2) : null,
+  };
 }

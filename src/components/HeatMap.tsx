@@ -5,6 +5,8 @@ import { totalBasesFor } from "@/lib/trackman";
 
 export interface HeatMapPoint {
   id: string;
+  gameKey: string; // sessionDate.toISOString() — groups pitches into games for the game filter
+  opponentLabel: string | null;
   plateX: number;
   plateZ: number;
   date: string; // pre-formatted display date

@@ -35,31 +35,33 @@ export function SimpleTable<T extends { id: string }>({
   columns: [keyof T | string, string, (row: T) => string][];
 }) {
   return (
-    <table className="stats-table">
-      <thead>
-        <tr>
-          {columns.map(([key, label]) => (
-            <th key={String(key)}>{label}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.id}>
-            {columns.map(([key, , render]) => (
-              <td key={String(key)}>{render(row)}</td>
+    <div className="table-wrap">
+      <table className="stats-table">
+        <thead>
+          <tr>
+            {columns.map(([key, label]) => (
+              <th key={String(key)}>{label}</th>
             ))}
           </tr>
-        ))}
-        {rows.length === 0 && (
-          <tr>
-            <td colSpan={columns.length} className="empty-cell">
-              No data uploaded yet.
-            </td>
-          </tr>
-        )}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id}>
+              {columns.map(([key, , render]) => (
+                <td key={String(key)}>{render(row)}</td>
+              ))}
+            </tr>
+          ))}
+          {rows.length === 0 && (
+            <tr>
+              <td colSpan={columns.length} className="empty-cell">
+                No data uploaded yet.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

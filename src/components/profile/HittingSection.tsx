@@ -1,9 +1,10 @@
-import { FallStatEntry, HitterPitchRate, HitterExitData, HitterBatTracking, PitchEvent } from "@/generated/prisma/client";
+import { FallStatEntry, HitterPitchRate, HitterExitData, HitterBatTracking, PitchEvent, HitterGameStats } from "@/generated/prisma/client";
 import { computeRates } from "@/lib/fallStats";
 import { addFallStatEntry } from "@/app/admin/players/[id]/actions";
-import HeatMap, { HeatMapPoint } from "@/components/HeatMap";
+import { HeatMapPoint } from "@/components/HeatMap";
 import { fmt, fmtDate, groupBy, normalizeHand, SimpleTable } from "@/components/profile/shared";
 import { CollapsibleGroup } from "@/components/profile/CollapsibleGroup";
+import HittingTrackmanSection from "@/components/profile/HittingTrackmanSection";
 
 export default function HittingSection({
   playerId,
@@ -12,6 +13,7 @@ export default function HittingSection({
   exitData,
   batTracking,
   pitchEvents,
+  gameStats,
   editable,
 }: {
   playerId: string;
@@ -20,6 +22,7 @@ export default function HittingSection({
   exitData: HitterExitData[];
   batTracking: HitterBatTracking[];
   pitchEvents: PitchEvent[];
+  gameStats: HitterGameStats[];
   editable: boolean;
 }) {
   const totals = fallStats.reduce(
@@ -45,6 +48,8 @@ export default function HittingSection({
 
   const heatMapPoints: HeatMapPoint[] = pitchEvents.map((p) => ({
     id: p.id,
+    gameKey: p.sessionDate.toISOString(),
+    opponentLabel: p.opponentLabel,
     plateX: p.plateX,
     plateZ: p.plateZ,
     date: fmtDate(p.sessionDate),
@@ -260,18 +265,7 @@ export default function HittingSection({
         ))}
       </div>
 
-      <div className="card card-section">
-        <h2>Hitting Heat Map</h2>
-        <p className="muted" style={{ fontSize: 13, marginTop: -8, marginBottom: 14 }}>
-          Pitches seen, catcher&apos;s-eye view. Hover or click a zone for AVG/SLG/Whiff% there. Most recent{" "}
-          {pitchEvents.length} pitches.
-        </p>
-        {heatMapPoints.length > 0 ? (
-          <HeatMap pitches={heatMapPoints} />
-        ) : (
-          <p className="muted">No pitch data uploaded yet.</p>
-        )}
-      </div>
+      <HittingTrackmanSection gameStats={gameStats} pitches={heatMapPoints} />
     </>
   );
 }

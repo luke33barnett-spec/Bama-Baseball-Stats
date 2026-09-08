@@ -269,6 +269,26 @@ export default function PitchingSection({
                 ))}
               </div>
 
+              <fieldset style={{ marginTop: 8, border: "none" }}>
+                <legend style={{ marginBottom: 8 }}>
+                  <span className="checkbox-field">
+                    <input type="checkbox" name="ratesOverridden" /> Override auto-calculated rate stats
+                  </span>
+                </legend>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+                  {["era", "whip", "baa", "kbbPct"].map((f) => (
+                    <label className="field" key={f}>
+                      {f === "kbbPct" ? "K-BB%" : f.toUpperCase()}
+                      <input className="input" name={f} type="number" step="0.001" />
+                    </label>
+                  ))}
+                </div>
+                <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>
+                  Leave unchecked to auto-calculate WHIP from the box score above. ERA/BAA/K-BB% aren&apos;t
+                  derivable from these counts alone — enter them here if you have them.
+                </p>
+              </fieldset>
+
               <button type="submit" className="btn btn-primary" style={{ marginTop: 8, alignSelf: "start" }}>
                 Save outing
               </button>

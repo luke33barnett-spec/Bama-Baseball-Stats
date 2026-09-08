@@ -61,9 +61,6 @@ export async function addFallStatEntry(playerId: string, formData: FormData) {
       sac: counts.sac,
       bb: counts.bb,
 
-      ex: optNum(formData, "ex"),
-      exOpp: optNum(formData, "exOpp"),
-
       ratesOverridden: overridden,
       avg: overridden ? optNum(formData, "avg") : computed.avg,
       obp: overridden ? optNum(formData, "obp") : computed.obp,
@@ -109,7 +106,12 @@ export async function addPitchingGameEntry(playerId: string, formData: FormData)
   const appearances = Math.max(1, num(formData, "appearances") || 1);
 
   const innings = outsRecorded / 3;
-  const whip = innings > 0 ? Math.round(((hits + walks) / innings) * 100) / 100 : null;
+  const computedWhip = innings > 0 ? Math.round(((hits + walks) / innings) * 100) / 100 : null;
+
+  // ERA/BAA/K-BB% can't be derived from the box score this form collects
+  // (no earned runs or batters-faced count), so they're always whatever the
+  // coach enters directly, not auto-calculated.
+  const overridden = formData.get("ratesOverridden") === "on";
 
   await prisma.pitchingGameEntry.create({
     data: {
@@ -128,7 +130,11 @@ export async function addPitchingGameEntry(playerId: string, formData: FormData)
       strikeouts,
       hitBatters,
 
-      whip,
+      ratesOverridden: overridden,
+      whip: overridden ? optNum(formData, "whip") : computedWhip,
+      era: overridden ? optNum(formData, "era") : null,
+      baa: overridden ? optNum(formData, "baa") : null,
+      kbbPct: overridden ? optNum(formData, "kbbPct") : null,
     },
   });
 

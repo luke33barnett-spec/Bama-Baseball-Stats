@@ -87,10 +87,6 @@ model FallStatEntry {
   sac      Int @default(0)
   bb       Int @default(0)
 
-  // "Ex" / "Ex Opp" as written on the sheet
-  ex     Int?
-  exOpp  Int? @map("ex_opp")
-
   // rate/derived stats - auto-calculated from counting stats by default,
   // but stored (not computed on read) so a coach can override for edge cases
   avg               Float?

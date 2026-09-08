@@ -151,17 +151,6 @@ export default function HittingSection({
                 ))}
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                <label className="field">
-                  Ex
-                  <input className="input" name="ex" type="number" />
-                </label>
-                <label className="field">
-                  Ex Opp
-                  <input className="input" name="exOpp" type="number" />
-                </label>
-              </div>
-
               <fieldset style={{ marginTop: 8, border: "none" }}>
                 <legend style={{ marginBottom: 8 }}>
                   <span className="checkbox-field">

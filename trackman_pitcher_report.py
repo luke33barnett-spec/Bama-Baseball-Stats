@@ -72,6 +72,10 @@ BEHIND_EVEN_COUNTS = {(1, 0), (2, 0), (3, 0), (3, 1), (1, 1), (2, 1)}
 
 ZONE_NAMES = ("Heart", "Shadow", "Chase", "Waste")
 
+# Below this many pitches on either side of a comparison, the report states the
+# numbers but withholds the coaching verdict.
+MIN_PITCHES_FOR_VERDICT = 10
+
 # ---------------------------------------------------------------------------
 # CSV column resolution
 # ---------------------------------------------------------------------------
@@ -193,6 +197,26 @@ def normalize_side(raw: str) -> str:
     if text.startswith("s") or text.startswith("b"):  # switch / both
         return "S"
     return "?"
+
+
+def normalize_date(raw: str) -> str:
+    """
+    TrackMan writes dates as M/D/YYYY, but other exports use ISO or bolt a
+    timestamp on. Fold everything to YYYY-MM-DD so dates sort correctly and are
+    safe to drop into an output filename; unparseable values pass through
+    slugified rather than being lost.
+    """
+    text = (raw or "").strip()
+    if not text or text.lower() in NULLISH:
+        return ""
+    # Drop any time component ("5/21/2026 6:30:00 PM", "2026-05-21T18:30:00Z").
+    head = re.split(r"[T ]", text, 1)[0]
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y", "%Y/%m/%d", "%m-%d-%Y", "%m/%d/%y"):
+        try:
+            return dt.datetime.strptime(head, fmt).date().isoformat()
+        except ValueError:
+            continue
+    return slugify(head)
 
 
 def display_name(raw: str) -> str:
@@ -322,7 +346,7 @@ def load_pitches(path: str) -> LoadReport:
                     batter_side=normalize_side(cell(row, columns, "batterside")),
                     balls=balls,
                     strikes=strikes,
-                    date=cell(row, columns, "date")[:10],
+                    date=normalize_date(cell(row, columns, "date")),
                     velo=to_float(cell(row, columns, "relspeed")),
                     sz_bottom=to_float(cell(row, columns, "szbottom")),
                     sz_top=to_float(cell(row, columns, "sztop")),
@@ -738,16 +762,26 @@ def takeaways(report: PitcherReport) -> List[str]:
                 delta = spread - primary_spread
                 fragments.append(f"{split.label} {spread:.1f} in ({delta:+.1f} vs {primary.label})")
             if fragments:
-                widest = max(
-                    ((s, _cluster_median(report, s.label)) for s in secondaries),
-                    key=lambda pair: (pair[1] is not None, pair[1] or 0.0),
-                )
                 notes.append("**Secondary dispersion** — " + "; ".join(fragments) + ".")
-                if widest[1] is not None and widest[1] - primary_spread >= 2.0:
+                measured = [(split, _cluster_median(report, split.label)) for split in secondaries]
+                measured = [(split, value) for split, value in measured if value is not None]
+                widest = max(measured, key=lambda pair: pair[1], default=None)
+                tightest = min(measured, key=lambda pair: pair[1], default=None)
+
+                if widest is not None and widest[1] - primary_spread >= 2.0:
                     notes.append(
                         f"The {widest[0].label} is the loosest cluster on the card "
                         f"({widest[1]:.1f} in vs {primary_spread:.1f} in on the {primary.label}) — "
                         f"tighten it in side work before leaning on it in leverage counts."
+                    )
+                elif tightest is not None and primary_spread - tightest[1] >= 2.0:
+                    # The most-used pitch is also the least repeatable — worth
+                    # calling out, since usage is where the damage risk lives.
+                    notes.append(
+                        f"The most-used pitch is also the loosest: the {primary.label} scatters "
+                        f"{primary_spread:.1f} in vs {tightest[1]:.1f} in on the {tightest[0].label}. "
+                        f"Every secondary repeats better than the pitch being thrown most, so command "
+                        f"of the {primary.label} — not the mix — is the limiting factor."
                     )
                 else:
                     notes.append(
@@ -766,6 +800,11 @@ def takeaways(report: PitcherReport) -> List[str]:
         )
 
     # --- 2. Count-leverage discipline ----------------------------------------
+    # A verdict needs enough pitches on BOTH sides of the comparison; below this
+    # the percentages are real but swing wildly on one pitch, so only the
+    # descriptive line is printed.
+    compare_min = max(report.min_pitches, MIN_PITCHES_FOR_VERDICT)
+
     ahead = _split_by_label(report.by_leverage, "Ahead")
     behind = _split_by_label(report.by_leverage, "Behind/Even")
     if ahead and behind:
@@ -776,29 +815,38 @@ def takeaways(report: PitcherReport) -> List[str]:
             f"Behind/Even (1-0/2-0/3-0/3-1/1-1/2-1): {behind.nitro:.1f}% Nitro miss, "
             f"{behind.competitive:.1f}% Shadow+Chase, {behind.waste:.1f}% Waste."
         )
-        if nitro_delta >= 2.0:
+        if ahead.count < compare_min or behind.count < compare_min:
             notes.append(
-                f"Putaway discipline is the issue: the Nitro-zone miss rate goes UP {nitro_delta:.1f} pts "
-                "when ahead. Misses in two-strike counts are leaking middle-middle instead of off the edge."
-            )
-        elif nitro_delta <= -2.0:
-            notes.append(
-                f"Good leverage discipline — Nitro misses drop {abs(nitro_delta):.1f} pts when ahead; "
-                "the chase pitch is being finished below/off the zone."
+                f"Leverage sample is too thin for a verdict (ahead {ahead.count}, "
+                f"behind/even {behind.count}; {compare_min}+ needed on both sides) — "
+                "read those rates as description, not trend."
             )
         else:
-            notes.append("Nitro-miss rate is effectively flat across leverage — intent is not changing with the count.")
+            if nitro_delta >= 2.0:
+                notes.append(
+                    f"Putaway discipline is the issue: the Nitro-zone miss rate goes UP {nitro_delta:.1f} pts "
+                    "when ahead. Misses in two-strike counts are leaking middle-middle instead of off the edge."
+                )
+            elif nitro_delta <= -2.0:
+                notes.append(
+                    f"Good leverage discipline — Nitro misses drop {abs(nitro_delta):.1f} pts when ahead; "
+                    "the chase pitch is being finished below/off the zone."
+                )
+            else:
+                notes.append(
+                    "Nitro-miss rate is effectively flat across leverage — intent is not changing with the count."
+                )
 
-        if ahead.waste >= 25.0:
-            notes.append(
-                f"But {ahead.waste:.1f}% of ahead-count pitches land in Waste — those are free takes. "
-                "The target is Shadow/Chase: close enough to be swung at."
-            )
-        if behind.heart >= 40.0:
-            notes.append(
-                f"Behind/even, {behind.heart:.1f}% of pitches are in the Heart — that is 'get-me-over' mode. "
-                "Work the Shadow with the fastball to steal strikes without feeding the barrel."
-            )
+            if ahead.waste >= 25.0:
+                notes.append(
+                    f"But {ahead.waste:.1f}% of ahead-count pitches land in Waste — those are free takes. "
+                    "The target is Shadow/Chase: close enough to be swung at."
+                )
+            if behind.heart >= 40.0:
+                notes.append(
+                    f"Behind/even, {behind.heart:.1f}% of pitches are in the Heart — that is 'get-me-over' mode. "
+                    "Work the Shadow with the fastball to steal strikes without feeding the barrel."
+                )
     elif ahead or behind:
         notes.append("Only one leverage bucket had pitches — count-leverage comparison unavailable.")
     else:
@@ -820,6 +868,13 @@ def takeaways(report: PitcherReport) -> List[str]:
             f"vs LHH ({lhh.count}p): {lhh.in_zone:.1f}% zone, {lhh.heart:.1f}% Heart, "
             f"{lhh.nitro:.1f}% Nitro, median spread {fmt_num(lhh.median_spread)} in."
         )
+        if rhh.count < compare_min or lhh.count < compare_min:
+            notes.append(
+                f"Handedness sample is too thin for a verdict (RHH {rhh.count}, LHH {lhh.count}; "
+                f"{compare_min}+ needed on both sides) — read those splits as description, not trend."
+            )
+            return notes
+
         if rhh.median_spread is not None and lhh.median_spread is not None:
             gap = rhh.median_spread - lhh.median_spread
             if abs(gap) >= 1.5:
@@ -965,7 +1020,12 @@ def markdown_report(report: PitcherReport, source_file: str, load: LoadReport) -
 
 
 def write_report(report: PitcherReport, source_file: str, load: LoadReport, outdir: str) -> str:
-    date_tag = report.dates[-1] if len(report.dates) == 1 else dt.date.today().isoformat()
+    if len(report.dates) == 1 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", report.dates[-1]):
+        date_tag = report.dates[-1]
+    elif len(report.dates) == 1:
+        date_tag = slugify(report.dates[-1])
+    else:
+        date_tag = dt.date.today().isoformat()
     filename = f"Report_{slugify(report.name)}_{date_tag}.md"
     path = os.path.join(outdir, filename)
     os.makedirs(outdir, exist_ok=True)

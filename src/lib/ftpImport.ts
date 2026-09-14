@@ -72,7 +72,12 @@ export async function syncTrackmanFtp(): Promise<FtpSyncResult> {
 
   const result: FtpSyncResult = { seen: 0, imported: [], skippedAlreadyImported: [], skippedNotIntrasquad: [], errors: [] };
 
-  const client = new Client();
+  // 30s per control/data-connection operation — well under Vercel's 300s
+  // function budget, so a stalled PASV data connection (e.g. the server
+  // advertising a passive-mode port unreachable from Vercel's network)
+  // fails fast with a clear timeout error instead of eating the whole
+  // function timeout in silence.
+  const client = new Client(30000);
   try {
     // trackmanbaseball.com's FTPS cert is self-signed (not issued by a public CA),
     // which is why FileZilla prompts to trust it on first connect and then

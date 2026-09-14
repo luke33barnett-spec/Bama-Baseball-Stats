@@ -23,5 +23,9 @@ jobs:
     steps:
       - name: Trigger Trackman sync
         run: |
-          curl -sS -f -X GET "https://bama-baseball-stats.vercel.app/api/cron/trackman-sync" \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+          status=$(curl -sS -o response.json -w "%{http_code}" -X GET "https://bama-baseball-stats.vercel.app/api/cron/trackman-sync" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}")
+          echo "HTTP status: $status"
+          cat response.json
+          echo
+          [ "$status" -eq 200 ]

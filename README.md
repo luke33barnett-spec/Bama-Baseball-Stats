@@ -196,18 +196,30 @@ something to auto-ingest unreviewed.
   FTP over TLS, matching what's configured in the team's FileZilla site).
 - `FTP_PORT` — optional, defaults to 21.
 - `FTP_REMOTE_DIR` — optional, defaults to `/v3`.
-- `CRON_SECRET` — any random string. Vercel Cron automatically signs its
-  requests to `/api/cron/trackman-sync` with this as a bearer token once
-  it's set, so the route can tell a real cron trigger apart from a public
-  hit on the URL. Leave it unset locally; the route just skips the check.
+- `CRON_SECRET` — any random string. Both schedulers below sign their
+  requests to `/api/cron/trackman-sync` with this as a bearer token, so
+  the route can tell a real trigger apart from a public hit on the URL.
+  Leave it unset locally; the route just skips the check.
 
-**Schedule:** `vercel.json` currently runs every 15 minutes
-(`*/15 * * * *`). **Vercel's Hobby plan only allows daily cron jobs** —
-if you're on Hobby, change the schedule to something like `0 8 * * *`
-(once a day) or the deploy will reject the cron config. Pro plans support
-much finer-grained schedules.
+**Schedule — two schedulers, because Vercel's Hobby plan caps cron jobs at
+once a day:**
+- **`.github/workflows/trackman-sync.yml`** is the real cadence — runs
+  every 2 hours via GitHub's own scheduler (not subject to Vercel's Hobby
+  limit at all, since it just calls the same endpoint from the outside).
+  Needs a `CRON_SECRET` repository secret added under this repo's
+  **Settings → Secrets and variables → Actions**, matching the value set
+  on Vercel. It also has a manual **"Run workflow"** button on its page
+  under the **Actions** tab — use that to trigger a sync on demand instead
+  of waiting for the schedule (handy for testing).
+- **`vercel.json`** runs once a day (`0 10 * * *`, i.e. 10:00 UTC) as a
+  backstop, in case the GitHub Actions schedule ever doesn't fire — GitHub
+  auto-disables scheduled workflows after 60 days with no commits to the
+  repo, which is the main way this could go quiet. If you move to Vercel
+  Pro, this can become the primary schedule instead (any interval works)
+  and the GitHub workflow can be dropped.
 
 **Duplicate/re-run safety:** a file is only ever imported once — by
 filename. If Trackman re-uses a filename for a different game, it won't
 be re-imported; rename it manually (or delete the old import batch first)
-if that ever happens.
+if that ever happens. Firing both schedulers close together is harmless
+for the same reason.

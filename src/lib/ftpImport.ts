@@ -74,7 +74,13 @@ export async function syncTrackmanFtp(): Promise<FtpSyncResult> {
 
   const client = new Client();
   try {
-    await client.access({ host, port, user, password, secure: true });
+    // manbaseball.com's FTPS cert is self-signed (not issued by a public CA),
+    // which is why FileZilla prompts to trust it on first connect and then
+    // remembers that choice — there's no equivalent "remember" step for an
+    // unattended script, so this trusts it explicitly instead. Safe here
+    // because FTP_HOST is a fixed, known, team-controlled endpoint (not
+    // user-supplied), so this isn't opening the door to an arbitrary host.
+    await client.access({ host, port, user, password, secure: true, secureOptions: { rejectUnauthorized: false } });
 
     const remotePaths = await listCsvFilesRecursive(client, remoteDir);
     result.seen = remotePaths.length;

@@ -172,3 +172,42 @@ that doesn't work reliably over a pooled connection and will fail with
 `P1002` (timed out acquiring the lock) if `DIRECT_URL` isn't set. The app's
 own runtime queries still go through `DATABASE_URL` (pooled, better for
 serverless) — only the CLI (`prisma.config.ts`) uses `DIRECT_URL`.
+
+## Trackman FTP Auto-Sync
+
+`src/lib/ftpImport.ts` + `src/app/api/cron/trackman-sync/route.ts` +
+`vercel.json` connect to the team's Trackman FTPS drop on a schedule and
+auto-import new CSVs — no manual upload needed for practice/intrasquad
+data.
+
+**How it decides what to import:** it recursively scans `FTP_REMOTE_DIR`
+(default `/v3`) for `.csv` files. For each one it hasn't imported before
+(matched by filename against `import_batches.source_filename`), it
+downloads the file and checks every row's opposing team code (the same
+`deriveOpponentLabel` logic the rest of the app uses) — only if *every*
+row in the file is intrasquad (both sides are our own team code) does it
+get imported. A file with even one real-opponent row is left alone, on
+the assumption that's a game file meant for the normal admin CSV upload
+flow (or a future, more deliberate game-import path) rather than
+something to auto-ingest unreviewed.
+
+**Setup — env vars (Vercel dashboard, not committed):**
+- `FTP_HOST`, `FTP_USER`, `FTP_PASSWORD` — the FTPS credentials (explicit
+  FTP over TLS, matching what's configured in the team's FileZilla site).
+- `FTP_PORT` — optional, defaults to 21.
+- `FTP_REMOTE_DIR` — optional, defaults to `/v3`.
+- `CRON_SECRET` — any random string. Vercel Cron automatically signs its
+  requests to `/api/cron/trackman-sync` with this as a bearer token once
+  it's set, so the route can tell a real cron trigger apart from a public
+  hit on the URL. Leave it unset locally; the route just skips the check.
+
+**Schedule:** `vercel.json` currently runs every 15 minutes
+(`*/15 * * * *`). **Vercel's Hobby plan only allows daily cron jobs** —
+if you're on Hobby, change the schedule to something like `0 8 * * *`
+(once a day) or the deploy will reject the cron config. Pro plans support
+much finer-grained schedules.
+
+**Duplicate/re-run safety:** a file is only ever imported once — by
+filename. If Trackman re-uses a filename for a different game, it won't
+be re-imported; rename it manually (or delete the old import batch first)
+if that ever happens.

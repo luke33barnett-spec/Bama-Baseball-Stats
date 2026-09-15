@@ -1,20 +1,22 @@
 name: Trackman FTP Sync
 
-# Vercel's Hobby plan caps cron jobs at once/day, so the every-2-hours
-# cadence lives here instead — this just calls the deployed sync endpoint
-# on GitHub's own scheduler, which isn't subject to that limit. vercel.json
-# still runs it once daily as a backstop in case this workflow ever fails
-# to fire (e.g. GitHub disables schedules on repos with no commits for 60
-# days).
+# PAUSED as of 2026-09-15: testing showed Vercel's serverless functions
+# can't complete the FTP passive-mode data connection to
+# trackmanbaseball.com (control connection + login succeed, but listing
+# the directory hangs until Vercel's function timeout kills it — most
+# likely the FTP server only accepts data connections from a known set of
+# IPs, e.g. campus network, and Vercel's egress IPs aren't in it). No
+# schedule is active — this only runs when someone manually clicks "Run
+# workflow" below, for whenever this gets revisited (e.g. running the sync
+# from a machine on the trusted network instead of from Vercel). The
+# scheduled cron in vercel.json is disabled the same way (empty crons
+# array), not deleted, for the same reason.
 #
 # Requires a repository secret named CRON_SECRET, matching the CRON_SECRET
 # env var set on the Vercel project (Settings > Secrets and variables >
-# Actions). "workflow_dispatch" below also adds a manual "Run workflow"
-# button on this workflow's page in the Actions tab, for on-demand testing.
+# Actions).
 
 on:
-  schedule:
-    - cron: "0 */2 * * *"
   workflow_dispatch: {}
 
 jobs:

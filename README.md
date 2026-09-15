@@ -173,11 +173,33 @@ that doesn't work reliably over a pooled connection and will fail with
 own runtime queries still go through `DATABASE_URL` (pooled, better for
 serverless) — only the CLI (`prisma.config.ts`) uses `DIRECT_URL`.
 
-## Trackman FTP Auto-Sync
+## Trackman FTP Auto-Sync (currently paused)
+
+**Status as of 2026-09-15: the schedule is off.** Testing showed Vercel's
+serverless functions can't complete the FTP passive-mode data connection
+to `trackmanbaseball.com` — the control connection and login succeed,
+but listing the directory hangs until Vercel's function timeout kills
+it. Most likely the FTP server only accepts data connections from a
+known set of IPs (e.g. the campus network), and Vercel's egress IPs
+aren't in that set. Revisit once intrasquad play starts and there's a
+real file to test against — possible fixes include getting Vercel's
+IPs allowlisted on the FTP server, or running the sync from a machine
+already on the trusted network instead of from Vercel.
+
+The framework is left in place, just not running automatically:
+- `vercel.json`'s `crons` array is empty (no scheduled trigger).
+- `.github/workflows/trackman-sync.yml` has no `schedule:` trigger, only
+  `workflow_dispatch` — trigger it manually from this repo's **Actions**
+  tab → **Trackman FTP Sync** → **Run workflow** whenever you want to
+  test again.
+
+Manual CSV upload (the admin "Upload CSV" flow) is completely separate
+code and is unaffected by any of this — it doesn't touch the FTP
+connection at all.
 
 `src/lib/ftpImport.ts` + `src/app/api/cron/trackman-sync/route.ts` +
-`vercel.json` connect to the team's Trackman FTPS drop on a schedule and
-auto-import new CSVs — no manual upload needed for practice/intrasquad
+`vercel.json` connect to the team's Trackman FTPS drop and auto-import
+new CSVs, when running — no manual upload needed for practice/intrasquad
 data.
 
 **How it decides what to import:** it recursively scans `FTP_REMOTE_DIR`
@@ -201,22 +223,23 @@ something to auto-ingest unreviewed.
   the route can tell a real trigger apart from a public hit on the URL.
   Leave it unset locally; the route just skips the check.
 
-**Schedule — two schedulers, because Vercel's Hobby plan caps cron jobs at
-once a day:**
-- **`.github/workflows/trackman-sync.yml`** is the real cadence — runs
-  every 2 hours via GitHub's own scheduler (not subject to Vercel's Hobby
-  limit at all, since it just calls the same endpoint from the outside).
+**Re-enabling later:** once the network issue is sorted (or the sync is
+moved to run from a trusted-network machine instead of Vercel), the plan
+was two schedulers, because Vercel's Hobby plan caps cron jobs at once a
+day:
+- **`.github/workflows/trackman-sync.yml`** as the real cadence — add
+  back a `schedule:` trigger (e.g. `- cron: "0 */2 * * *"` for every 2
+  hours) to run via GitHub's own scheduler, not subject to Vercel's
+  Hobby limit since it just calls the same endpoint from the outside.
   Needs a `CRON_SECRET` repository secret added under this repo's
   **Settings → Secrets and variables → Actions**, matching the value set
-  on Vercel. It also has a manual **"Run workflow"** button on its page
-  under the **Actions** tab — use that to trigger a sync on demand instead
-  of waiting for the schedule (handy for testing).
-- **`vercel.json`** runs once a day (`0 10 * * *`, i.e. 10:00 UTC) as a
-  backstop, in case the GitHub Actions schedule ever doesn't fire — GitHub
+  on Vercel (already done).
+- **`vercel.json`** as a once-a-day backstop — add back a cron entry
+  (e.g. `{"path": "/api/cron/trackman-sync", "schedule": "0 10 * * *"}`)
+  in case the GitHub Actions schedule ever doesn't fire (GitHub
   auto-disables scheduled workflows after 60 days with no commits to the
-  repo, which is the main way this could go quiet. If you move to Vercel
-  Pro, this can become the primary schedule instead (any interval works)
-  and the GitHub workflow can be dropped.
+  repo). If you move to Vercel Pro, this can become the primary schedule
+  instead (any interval works) and the GitHub workflow can be dropped.
 
 **Duplicate/re-run safety:** a file is only ever imported once — by
 filename. If Trackman re-uses a filename for a different game, it won't

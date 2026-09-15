@@ -63,6 +63,20 @@ export async function deletePlayer(playerId: string) {
 }
 
 /**
+ * Bulk version of deletePlayer, for clearing out players left behind by
+ * deleted CSV uploads — deleting an ImportBatch removes the stats it
+ * created, but not the Player it auto-matched/created along the way,
+ * since Player isn't owned by ImportBatch. Used by the "players not on
+ * this roster" cleanup panel; each id is deleted with the same cascade
+ * (all of that player's stats) as the single-player path.
+ */
+export async function deletePlayers(playerIds: string[]) {
+  await requireAdmin();
+  await prisma.player.deleteMany({ where: { id: { in: playerIds } } });
+  revalidatePath("/admin/players");
+}
+
+/**
  * Permanently deletes an upload (CSV or PDF) and everything it produced —
  * pitch events, pitch-type sessions, and (for a PDF report) the game log
  * entry it created — via cascade. Mainly for a duplicate re-upload.

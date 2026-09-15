@@ -3,7 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { createPlayer } from "./actions";
 import CsvUploadForm from "@/components/CsvUploadForm";
 import ImportRosterButton from "@/components/ImportRosterButton";
+import RosterCleanupPanel from "@/components/RosterCleanupPanel";
 import DeleteUploadButton from "@/components/DeleteUploadButton";
+import { ROSTER_2026 } from "@/lib/roster2026";
 
 const DATA_TYPE_LABEL: Record<string, string> = {
   trackman_csv: "Trackman CSV",
@@ -14,6 +16,11 @@ export default async function PlayersPage() {
   const players = await prisma.player.findMany({
     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
   });
+
+  const rosterKeys = new Set(ROSTER_2026.map((e) => `${e.firstName.toLowerCase()}|${e.lastName.toLowerCase()}`));
+  const playersNotOnRoster = players
+    .filter((p) => !rosterKeys.has(`${p.firstName.toLowerCase()}|${p.lastName.toLowerCase()}`))
+    .map((p) => ({ id: p.id, firstName: p.firstName, lastName: p.lastName, jerseyNumber: p.jerseyNumber }));
 
   const uploads = await prisma.importBatch.findMany({
     orderBy: { uploadedAt: "desc" },
@@ -107,6 +114,7 @@ export default async function PlayersPage() {
         <h2>Import Data</h2>
         <div style={{ display: "grid", gap: 16 }}>
           <ImportRosterButton />
+          <RosterCleanupPanel players={playersNotOnRoster} />
           <CsvUploadForm />
         </div>
       </div>

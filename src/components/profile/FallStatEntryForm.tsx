@@ -3,6 +3,10 @@
 import { FallStatEntry } from "@/generated/prisma/client";
 import { toDateInputValue } from "@/components/profile/shared";
 
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
 /** Shared field set for both "Add scrimmage entry" and editing an existing one. */
 export function FallStatEntryForm({
   action,
@@ -55,7 +59,7 @@ export function FallStatEntryForm({
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
           {(["avg", "obp", "slg", "ops", "kPct", "bbPct"] as const).map((f) => (
             <label className="field" key={f}>
-              {f.toUpperCase()}
+              {f === "kPct" ? "K%" : f === "bbPct" ? "BB%" : f.toUpperCase()}
               <input className="input" name={f} type="number" step="0.001" defaultValue={initial?.[f] ?? undefined} />
             </label>
           ))}
@@ -70,20 +74,43 @@ export function FallStatEntryForm({
           [
             ["pitchesOutOfZone", "Pitches OOZ"],
             ["swingsOutOfZone", "Swings OOZ"],
-            ["chaseRate", "Chase Rate"],
             ["heartPitches", "Heart Pitches"],
             ["heartSwings", "Heart Swings"],
-            ["movedOnRate", "Moved-On Rate"],
+          ] as const
+        ).map(([f, label]) => (
+          <label className="field" key={f}>
+            {label}
+            <input className="input" name={f} type="number" defaultValue={initial?.[f] ?? undefined} />
+          </label>
+        ))}
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+        {(
+          [
+            ["chaseRate", "Chase Rate %"],
+            ["movedOnRate", "Moved-On Rate %"],
             ["overallZonePct", "Zone %"],
             ["qualityAtBatPct", "Quality AB %"],
           ] as const
         ).map(([f, label]) => (
           <label className="field" key={f}>
             {label}
-            <input className="input" name={f} type="number" step="0.001" defaultValue={initial?.[f] ?? undefined} />
+            <input
+              className="input"
+              name={f}
+              type="number"
+              step="0.1"
+              min={0}
+              max={100}
+              defaultValue={initial?.[f] != null ? round1(initial[f] * 100) : undefined}
+            />
           </label>
         ))}
       </div>
+      <p className="faint" style={{ fontSize: 12, marginTop: -4 }}>
+        Enter these four as percentages (e.g. 32 for 32%), not decimals.
+      </p>
 
       <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
         <button type="submit" className="btn btn-primary" style={{ alignSelf: "start" }}>

@@ -3,7 +3,17 @@
 import { useState, useTransition } from "react";
 import { FallStatEntry } from "@/generated/prisma/client";
 import { updateFallStatEntry, deleteFallStatEntry } from "@/app/admin/players/[id]/actions";
-import { fmt, fmtDate, SimpleTable } from "@/components/profile/shared";
+import { fmt, fmtDate, fmtPct, SimpleTable } from "@/components/profile/shared";
+
+const HAS_PLATE_DISCIPLINE = (entry: FallStatEntry) =>
+  entry.pitchesOutOfZone !== null ||
+  entry.swingsOutOfZone !== null ||
+  entry.chaseRate !== null ||
+  entry.heartPitches !== null ||
+  entry.heartSwings !== null ||
+  entry.movedOnRate !== null ||
+  entry.overallZonePct !== null ||
+  entry.qualityAtBatPct !== null;
 import { CollapsibleGroup } from "@/components/profile/CollapsibleGroup";
 import { FallStatEntryForm } from "@/components/profile/FallStatEntryForm";
 
@@ -80,22 +90,41 @@ export function FallStatEntryRow({ playerId, entry, editable }: { playerId: stri
           onCancel={() => setMode("view")}
         />
       ) : (
-        <SimpleTable
-          rows={[entry]}
-          columns={[
-            ["pa", "PA", (r) => String(r.pa)],
-            ["ab", "AB", (r) => String(r.ab)],
-            ["h", "H", (r) => String(r.h)],
-            ["hr", "HR", (r) => String(r.hr)],
-            ["rbi", "RBI", (r) => String(r.rbi)],
-            ["avg", "AVG", (r) => fmt(r.avg)],
-            ["obp", "OBP", (r) => fmt(r.obp)],
-            ["slg", "SLG", (r) => fmt(r.slg)],
-            ["ops", "OPS", (r) => fmt(r.ops)],
-            ["kPct", "K%", (r) => fmt(r.kPct)],
-            ["bbPct", "BB%", (r) => fmt(r.bbPct)],
-          ]}
-        />
+        <>
+          <SimpleTable
+            rows={[entry]}
+            columns={[
+              ["pa", "PA", (r) => String(r.pa)],
+              ["ab", "AB", (r) => String(r.ab)],
+              ["h", "H", (r) => String(r.h)],
+              ["hr", "HR", (r) => String(r.hr)],
+              ["rbi", "RBI", (r) => String(r.rbi)],
+              ["avg", "AVG", (r) => fmt(r.avg)],
+              ["obp", "OBP", (r) => fmt(r.obp)],
+              ["slg", "SLG", (r) => fmt(r.slg)],
+              ["ops", "OPS", (r) => fmt(r.ops)],
+              ["kPct", "K%", (r) => fmt(r.kPct)],
+              ["bbPct", "BB%", (r) => fmt(r.bbPct)],
+            ]}
+          />
+          {HAS_PLATE_DISCIPLINE(entry) && (
+            <div style={{ marginTop: 10 }}>
+              <SimpleTable
+                rows={[entry]}
+                columns={[
+                  ["pitchesOutOfZone", "Pitches OOZ", (r) => (r.pitchesOutOfZone !== null ? String(r.pitchesOutOfZone) : "-")],
+                  ["swingsOutOfZone", "Swings OOZ", (r) => (r.swingsOutOfZone !== null ? String(r.swingsOutOfZone) : "-")],
+                  ["chaseRate", "Chase Rate", (r) => fmtPct(r.chaseRate)],
+                  ["heartPitches", "Heart Pitches", (r) => (r.heartPitches !== null ? String(r.heartPitches) : "-")],
+                  ["heartSwings", "Heart Swings", (r) => (r.heartSwings !== null ? String(r.heartSwings) : "-")],
+                  ["movedOnRate", "Moved-On Rate", (r) => fmtPct(r.movedOnRate)],
+                  ["overallZonePct", "Zone %", (r) => fmtPct(r.overallZonePct)],
+                  ["qualityAtBatPct", "Quality AB %", (r) => fmtPct(r.qualityAtBatPct)],
+                ]}
+              />
+            </div>
+          )}
+        </>
       )}
     </CollapsibleGroup>
   );

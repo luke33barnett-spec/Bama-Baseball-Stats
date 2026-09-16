@@ -5,19 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { computeRates, FallStatCounts } from "@/lib/fallStats";
 import { inningsToOuts } from "@/lib/pitchingStats";
-
-function num(formData: FormData, key: string): number {
-  const raw = formData.get(key);
-  const n = Number(raw ?? 0);
-  return Number.isFinite(n) ? n : 0;
-}
-
-function optNum(formData: FormData, key: string): number | null {
-  const raw = formData.get(key);
-  if (raw === null || raw === "") return null;
-  const n = Number(raw);
-  return Number.isFinite(n) ? n : null;
-}
+import { num, optNum, optPct } from "@/lib/formHelpers";
 
 function fallStatDataFromForm(formData: FormData) {
   const counts: FallStatCounts = {
@@ -67,12 +55,12 @@ function fallStatDataFromForm(formData: FormData) {
 
     pitchesOutOfZone: optNum(formData, "pitchesOutOfZone"),
     swingsOutOfZone: optNum(formData, "swingsOutOfZone"),
-    chaseRate: optNum(formData, "chaseRate"),
     heartPitches: optNum(formData, "heartPitches"),
     heartSwings: optNum(formData, "heartSwings"),
-    movedOnRate: optNum(formData, "movedOnRate"),
-    overallZonePct: optNum(formData, "overallZonePct"),
-    qualityAtBatPct: optNum(formData, "qualityAtBatPct"),
+    chaseRate: optPct(formData, "chaseRate"),
+    movedOnRate: optPct(formData, "movedOnRate"),
+    overallZonePct: optPct(formData, "overallZonePct"),
+    qualityAtBatPct: optPct(formData, "qualityAtBatPct"),
   };
 }
 

@@ -1,3 +1,21 @@
+export const BULK_FALL_STAT_FIELDS = [
+  "pa",
+  "ab",
+  "r",
+  "h",
+  "doubles",
+  "triples",
+  "hr",
+  "rbi",
+  "so",
+  "sb",
+  "cs",
+  "po",
+  "hbp",
+  "sac",
+  "bb",
+] as const;
+
 export interface FallStatCounts {
   pa: number;
   ab: number;

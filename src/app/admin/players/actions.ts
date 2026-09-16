@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { defaultPasswordFor, generateLoginIdentifier, hashPassword } from "@/lib/players";
 import { ROSTER_2026 } from "@/lib/roster2026";
+import { computeRates, FallStatCounts, BULK_FALL_STAT_FIELDS } from "@/lib/fallStats";
+import { num } from "@/lib/formHelpers";
 
 export async function createPlayer(formData: FormData) {
   await requireAdmin();
@@ -154,4 +156,69 @@ export async function importRoster2026() {
 
   revalidatePath("/admin/players");
   return { created, updated };
+}
+
+/**
+ * One entry per player who was marked "Played" on the bulk-entry grid,
+ * sharing a single scrimmage/date/entered-by across the whole batch.
+ * Fields are read per-player as "<field>_<playerId>" (see BulkFallStatForm).
+ * Rates are always auto-calculated here — no per-row override, unlike the
+ * single-player form; use that form afterward for a specific correction.
+ */
+export async function addBulkFallStatEntries(formData: FormData) {
+  await requireAdmin();
+
+  const scrimmageLabel = String(formData.get("scrimmageLabel") ?? "").trim();
+  const gameDate = new Date(String(formData.get("gameDate")));
+  const enteredBy = String(formData.get("enteredBy") ?? "").trim() || null;
+
+  const players = await prisma.player.findMany({ where: { active: true }, select: { id: true } });
+
+  for (const player of players) {
+    if (formData.get(`played_${player.id}`) !== "on") continue;
+
+    const counts: FallStatCounts = {
+      pa: num(formData, `pa_${player.id}`),
+      ab: num(formData, `ab_${player.id}`),
+      h: num(formData, `h_${player.id}`),
+      doubles: num(formData, `doubles_${player.id}`),
+      triples: num(formData, `triples_${player.id}`),
+      hr: num(formData, `hr_${player.id}`),
+      bb: num(formData, `bb_${player.id}`),
+      hbp: num(formData, `hbp_${player.id}`),
+      sac: num(formData, `sac_${player.id}`),
+      so: num(formData, `so_${player.id}`),
+    };
+    const rates = computeRates(counts);
+
+    await prisma.fallStatEntry.create({
+      data: {
+        playerId: player.id,
+        scrimmageLabel,
+        gameDate,
+        enteredBy,
+
+        pa: counts.pa,
+        ab: counts.ab,
+        r: num(formData, `r_${player.id}`),
+        h: counts.h,
+        doubles: counts.doubles,
+        triples: counts.triples,
+        hr: counts.hr,
+        rbi: num(formData, `rbi_${player.id}`),
+        so: counts.so,
+        sb: num(formData, `sb_${player.id}`),
+        cs: num(formData, `cs_${player.id}`),
+        po: num(formData, `po_${player.id}`),
+        hbp: counts.hbp,
+        sac: counts.sac,
+        bb: counts.bb,
+
+        ...rates,
+      },
+    });
+  }
+
+  revalidatePath("/admin/players");
+  redirect("/admin/players");
 }

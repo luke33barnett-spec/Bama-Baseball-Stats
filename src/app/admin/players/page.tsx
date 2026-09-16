@@ -35,6 +35,11 @@ export default async function PlayersPage() {
       <div className="page-header">
         <div className="eyebrow">Roster</div>
         <h1>Players</h1>
+        <p className="subtitle">
+          <Link href="/admin/players/bulk-entry" style={{ color: "var(--crimson)", fontWeight: 600 }}>
+            + Bulk scrimmage entry
+          </Link>
+        </p>
       </div>
 
       <div className="card card-section">

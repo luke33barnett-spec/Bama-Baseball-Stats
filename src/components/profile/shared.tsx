@@ -12,6 +12,12 @@ export function fmt(n: number | null | undefined, digits = 3): string {
   return n.toFixed(digits);
 }
 
+/** Formats a 0-1 fraction as a whole-number percentage, e.g. 0.325 -> "33%". */
+export function fmtPct(n: number | null | undefined): string {
+  if (n === null || n === undefined) return "-";
+  return `${Math.round(n * 100)}%`;
+}
+
 export function fmtDate(d: Date): string {
   return new Date(d).toLocaleDateString();
 }

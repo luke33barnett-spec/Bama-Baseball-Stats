@@ -7,7 +7,8 @@ import { requireAdmin } from "@/lib/auth";
 import { defaultPasswordFor, generateLoginIdentifier, hashPassword } from "@/lib/players";
 import { ROSTER_2026 } from "@/lib/roster2026";
 import { computeRates, FallStatCounts, BULK_FALL_STAT_FIELDS } from "@/lib/fallStats";
-import { num } from "@/lib/formHelpers";
+import { num, optNum, optPct } from "@/lib/formHelpers";
+import { inningsToOuts, computeManualPitchingRates, BULK_PITCHING_COUNT_FIELDS } from "@/lib/pitchingStats";
 
 export async function createPlayer(formData: FormData) {
   await requireAdmin();
@@ -215,6 +216,69 @@ export async function addBulkFallStatEntries(formData: FormData) {
         bb: counts.bb,
 
         ...rates,
+
+        pitchesOutOfZone: optNum(formData, `pitchesOutOfZone_${player.id}`),
+        swingsOutOfZone: optNum(formData, `swingsOutOfZone_${player.id}`),
+        heartPitches: optNum(formData, `heartPitches_${player.id}`),
+        heartSwings: optNum(formData, `heartSwings_${player.id}`),
+        chaseRate: optPct(formData, `chaseRate_${player.id}`),
+        movedOnRate: optPct(formData, `movedOnRate_${player.id}`),
+        overallZonePct: optPct(formData, `overallZonePct_${player.id}`),
+        qualityAtBatPct: optPct(formData, `qualityAtBatPct_${player.id}`),
+      },
+    });
+  }
+
+  revalidatePath("/admin/players");
+  redirect("/admin/players");
+}
+
+/**
+ * Pitching counterpart to addBulkFallStatEntries — one PitchingGameEntry
+ * per pitcher marked "Played", sharing a single opponent/date/entered-by.
+ * Rate handling matches the single-outing form: WHIP always auto-
+ * calculates from IP/H/BB; ERA only if ER was actually entered for that
+ * row (blank stays null, never a guessed 0.00). No per-row override here
+ * either — same reasoning as the hitting bulk action.
+ */
+export async function addBulkPitchingEntries(formData: FormData) {
+  await requireAdmin();
+
+  const opponentLabel = String(formData.get("opponentLabel") ?? "").trim();
+  const gameDate = new Date(String(formData.get("gameDate")));
+  const enteredBy = String(formData.get("enteredBy") ?? "").trim() || null;
+
+  const players = await prisma.player.findMany({ where: { active: true }, select: { id: true } });
+
+  for (const player of players) {
+    if (formData.get(`played_${player.id}`) !== "on") continue;
+
+    const outsRecorded = inningsToOuts(num(formData, `ipWhole_${player.id}`), num(formData, `ipPartial_${player.id}`));
+    const hits = num(formData, `hits_${player.id}`);
+    const walks = num(formData, `walks_${player.id}`);
+    const earnedRuns = optNum(formData, `earnedRuns_${player.id}`);
+    const { whip, era } = computeManualPitchingRates(outsRecorded, hits, walks, earnedRuns);
+
+    await prisma.pitchingGameEntry.create({
+      data: {
+        playerId: player.id,
+        opponentLabel,
+        gameDate,
+        enteredBy,
+        appearances: Math.max(1, num(formData, `appearances_${player.id}`) || 1),
+
+        outsRecorded,
+        hits,
+        doublesAllowed: num(formData, `doublesAllowed_${player.id}`),
+        triplesAllowed: num(formData, `triplesAllowed_${player.id}`),
+        homeRunsAllowed: num(formData, `homeRunsAllowed_${player.id}`),
+        walks,
+        strikeouts: num(formData, `strikeouts_${player.id}`),
+        hitBatters: num(formData, `hitBatters_${player.id}`),
+        earnedRuns: earnedRuns ?? 0,
+
+        whip,
+        era,
       },
     });
   }

@@ -19,6 +19,10 @@ export default function EditPlayerForm({ player }: { player: Player }) {
         <input className="input" name="position" defaultValue={player.position ?? ""} />
       </label>
       <label className="field">
+        Login ID
+        <input className="input" name="loginIdentifier" defaultValue={player.loginIdentifier} required />
+      </label>
+      <label className="field">
         Trackman batter ID
         <input
           className="input"

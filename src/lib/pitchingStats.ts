@@ -1,3 +1,14 @@
+/** The simple per-pitcher counting fields on the bulk-entry grid — App/IP/ER get their own columns since they're not plain integer counts. */
+export const BULK_PITCHING_COUNT_FIELDS = [
+  "hits",
+  "doublesAllowed",
+  "triplesAllowed",
+  "homeRunsAllowed",
+  "strikeouts",
+  "walks",
+  "hitBatters",
+] as const;
+
 export interface PitchingRates {
   era: number | null;
   whip: number | null;
@@ -37,6 +48,25 @@ export interface PitchingRateInputs {
   swings: number | null;
   swingsOutOfZone: number | null;
   whiffs: number | null;
+}
+
+/**
+ * WHIP/ERA for a single manually-entered outing (add/edit form and bulk
+ * entry) — not the season-aggregate computePitchingRates below. WHIP is
+ * always derivable from IP/H/BB; ERA only if earnedRuns was actually given
+ * (null, not 0, when the coach didn't enter it — no guessing).
+ */
+export function computeManualPitchingRates(
+  outsRecorded: number,
+  hits: number,
+  walks: number,
+  earnedRuns: number | null
+): { whip: number | null; era: number | null } {
+  const innings = outsRecorded / 3;
+  return {
+    whip: innings > 0 ? round((hits + walks) / innings, 2) : null,
+    era: earnedRuns !== null && innings > 0 ? round((earnedRuns * 9) / innings, 2) : null,
+  };
 }
 
 export function computePitchingRates(inputs: PitchingRateInputs): PitchingRates {

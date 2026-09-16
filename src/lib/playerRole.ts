@@ -22,6 +22,28 @@ export interface PlayerRoleInputs {
   hasPitchingData: boolean;
 }
 
+/**
+ * Which bulk-entry tab(s) a player belongs in, from position alone (no
+ * data-presence signal — bulk entry shouldn't need to query every stat
+ * table for every active player just to decide who shows where). Position
+ * not set or not recognized falls back to showing the player in both tabs
+ * rather than silently hiding them from one.
+ */
+export function classifyByPosition(position: string | null): { isHitter: boolean; isPitcher: boolean } {
+  const tokens = (position ?? "")
+    .split("/")
+    .map((t) => t.trim().toUpperCase())
+    .filter(Boolean);
+
+  if (tokens.length === 0) return { isHitter: true, isPitcher: true };
+
+  const isPitcher = tokens.some((t) => PITCHER_TOKENS.has(t));
+  const isHitter = tokens.some((t) => HITTER_TOKENS.has(t));
+
+  if (!isPitcher && !isHitter) return { isHitter: true, isPitcher: true };
+  return { isHitter, isPitcher };
+}
+
 export function classifyPlayerRole({
   position,
   trackmanId,

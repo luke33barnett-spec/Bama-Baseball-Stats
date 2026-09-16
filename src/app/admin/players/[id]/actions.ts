@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { computeRates, FallStatCounts } from "@/lib/fallStats";
-import { inningsToOuts } from "@/lib/pitchingStats";
+import { inningsToOuts, computeManualPitchingRates } from "@/lib/pitchingStats";
 import { num, optNum, optPct } from "@/lib/formHelpers";
 
 function fallStatDataFromForm(formData: FormData) {
@@ -103,10 +103,7 @@ function pitchingEntryDataFromForm(formData: FormData) {
   const hitBatters = num(formData, "hitBatters");
   const appearances = Math.max(1, num(formData, "appearances") || 1);
   const earnedRuns = optNum(formData, "earnedRuns");
-
-  const innings = outsRecorded / 3;
-  const computedWhip = innings > 0 ? Math.round(((hits + walks) / innings) * 100) / 100 : null;
-  const computedEra = earnedRuns !== null && innings > 0 ? Math.round(((earnedRuns * 9) / innings) * 100) / 100 : null;
+  const { whip: computedWhip, era: computedEra } = computeManualPitchingRates(outsRecorded, hits, walks, earnedRuns);
 
   const overridden = formData.get("ratesOverridden") === "on";
 
@@ -164,6 +161,11 @@ export async function updatePlayer(playerId: string, formData: FormData) {
   const jerseyNumberRaw = String(formData.get("jerseyNumber") ?? "").trim();
   const trackmanIdRaw = String(formData.get("trackmanId") ?? "").trim();
   const trackmanPitcherIdRaw = String(formData.get("trackmanPitcherId") ?? "").trim();
+  const loginIdentifierRaw = String(formData.get("loginIdentifier") ?? "").trim().toLowerCase();
+
+  if (!loginIdentifierRaw) {
+    throw new Error("Login ID is required");
+  }
 
   await prisma.player.update({
     where: { id: playerId },
@@ -173,6 +175,7 @@ export async function updatePlayer(playerId: string, formData: FormData) {
       position: String(formData.get("position") ?? "").trim() || null,
       trackmanId: trackmanIdRaw || null,
       trackmanPitcherId: trackmanPitcherIdRaw || null,
+      loginIdentifier: loginIdentifierRaw,
       active: formData.get("active") === "on",
     },
   });

@@ -3,10 +3,6 @@
 import { FallStatEntry } from "@/generated/prisma/client";
 import { toDateInputValue } from "@/components/profile/shared";
 
-function round1(n: number): number {
-  return Math.round(n * 10) / 10;
-}
-
 /** Shared field set for both "Add scrimmage entry" and editing an existing one. */
 export function FallStatEntryForm({
   action,
@@ -41,13 +37,55 @@ export function FallStatEntryForm({
       </label>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 8 }}>
-        {(["pa", "ab", "r", "h", "doubles", "triples", "hr", "rbi", "so", "sb", "cs", "po", "hbp", "sac", "bb"] as const).map((f) => (
+        {(
+          [
+            "pa",
+            "ab",
+            "r",
+            "h",
+            "doubles",
+            "triples",
+            "hr",
+            "rbi",
+            "bb",
+            "so",
+            "sb",
+            "cs",
+            "po",
+            "hbp",
+            "sac",
+            "ex",
+            "exOpp",
+          ] as const
+        ).map((f) => (
           <label className="field" key={f}>
-            {f.toUpperCase()}
+            {f === "exOpp" ? "EX OPP" : f.toUpperCase()}
             <input className="input" name={f} type="number" defaultValue={initial?.[f] ?? 0} />
           </label>
         ))}
       </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+        {(
+          [
+            ["pitchesOutOfZone", "Pitches OOZ"],
+            ["swingsOutOfZone", "Swings OOZ"],
+            ["heartPitches", "Heart Pitches"],
+            ["heartSwings", "Heart Swings"],
+            ["totalPitches", "Total Pitches"],
+            ["poorDecisions", "Poor Decisions"],
+            ["qualityAbs", "QAB"],
+          ] as const
+        ).map(([f, label]) => (
+          <label className="field" key={f}>
+            {label}
+            <input className="input" name={f} type="number" defaultValue={initial?.[f] ?? undefined} />
+          </label>
+        ))}
+      </div>
+      <p className="faint" style={{ fontSize: 12, marginTop: -4 }}>
+        Chase Rate, Moved On %, Overall Zone %, and QAB% are auto-calculated from these counts, same as AVG/OPS/etc.
+      </p>
 
       <fieldset style={{ marginTop: 8, border: "none" }}>
         <legend style={{ marginBottom: 8 }}>
@@ -65,52 +103,11 @@ export function FallStatEntryForm({
           ))}
         </div>
         <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>
-          Leave unchecked to auto-calculate AVG/OBP/SLG/OPS/K%/BB% from the counting stats above.
+          Leave unchecked to auto-calculate AVG/OBP/SLG/OPS/K%/BB% from the counting stats above. EX%/Chase
+          Rate/Moved-On %/Overall Zone %/QAB% are always auto-calculated from the counts above and can&apos;t be
+          overridden.
         </p>
       </fieldset>
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
-        {(
-          [
-            ["pitchesOutOfZone", "Pitches OOZ"],
-            ["swingsOutOfZone", "Swings OOZ"],
-            ["heartPitches", "Heart Pitches"],
-            ["heartSwings", "Heart Swings"],
-          ] as const
-        ).map(([f, label]) => (
-          <label className="field" key={f}>
-            {label}
-            <input className="input" name={f} type="number" defaultValue={initial?.[f] ?? undefined} />
-          </label>
-        ))}
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
-        {(
-          [
-            ["chaseRate", "Chase Rate %"],
-            ["movedOnRate", "Moved-On Rate %"],
-            ["overallZonePct", "Zone %"],
-            ["qualityAtBatPct", "Quality AB %"],
-          ] as const
-        ).map(([f, label]) => (
-          <label className="field" key={f}>
-            {label}
-            <input
-              className="input"
-              name={f}
-              type="number"
-              step="0.1"
-              min={0}
-              max={100}
-              defaultValue={initial?.[f] != null ? round1(initial[f] * 100) : undefined}
-            />
-          </label>
-        ))}
-      </div>
-      <p className="faint" style={{ fontSize: 12, marginTop: -4 }}>
-        Enter these four as percentages (e.g. 32 for 32%), not decimals.
-      </p>
 
       <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
         <button type="submit" className="btn btn-primary" style={{ alignSelf: "start" }}>

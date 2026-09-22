@@ -20,6 +20,7 @@ export default async function AdminPlayerPage({ params }: { params: Promise<{ id
     pitcherPitchTypes,
     pitcherPitchEvents,
     motorPreferences,
+    cresseyEval,
     mavenProfile,
   ] = await Promise.all([
     prisma.fallStatEntry.findMany({ where: { playerId: id }, orderBy: { gameDate: "desc" } }),
@@ -31,6 +32,7 @@ export default async function AdminPlayerPage({ params }: { params: Promise<{ id
     prisma.pitcherPitchTypeSession.findMany({ where: { playerId: id }, orderBy: { sessionDate: "desc" }, take: 40 }),
     prisma.pitcherPitchEvent.findMany({ where: { playerId: id }, orderBy: { sessionDate: "desc" }, take: 500 }),
     prisma.motorPreferencesProfile.findUnique({ where: { playerId: id } }),
+    prisma.cresseyEvalProfile.findUnique({ where: { playerId: id } }),
     prisma.mavenProfile.findUnique({ where: { playerId: id } }),
   ]);
 
@@ -47,6 +49,7 @@ export default async function AdminPlayerPage({ params }: { params: Promise<{ id
         pitcherPitchTypes={pitcherPitchTypes}
         pitcherPitchEvents={pitcherPitchEvents}
         motorPreferences={motorPreferences}
+        cresseyEval={cresseyEval}
         mavenProfile={mavenProfile}
         editable
       />

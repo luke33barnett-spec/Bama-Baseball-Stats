@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { addBulkFallStatEntries } from "@/app/admin/players/actions";
-import { BULK_FALL_STAT_FIELDS } from "@/lib/fallStats";
+import { BULK_FALL_STAT_FIELDS, BULK_PLATE_DISCIPLINE_FIELDS } from "@/lib/fallStats";
 import { classifyByPosition } from "@/lib/playerRole";
 import { BulkEntryTabs } from "@/components/BulkEntryTabs";
 
@@ -14,28 +14,26 @@ const FIELD_LABEL: Record<(typeof BULK_FALL_STAT_FIELDS)[number], string> = {
   triples: "3B",
   hr: "HR",
   rbi: "RBI",
+  bb: "BB",
   so: "SO",
   sb: "SB",
   cs: "CS",
   po: "PO",
   hbp: "HBP",
   sac: "SAC",
-  bb: "BB",
+  ex: "EX",
+  exOpp: "EX OPP",
 };
 
-const INT_PLATE_FIELDS = [
-  ["pitchesOutOfZone", "Pitches OOZ"],
-  ["swingsOutOfZone", "Swings OOZ"],
-  ["heartPitches", "Heart Pitches"],
-  ["heartSwings", "Heart Swings"],
-] as const;
-
-const PCT_PLATE_FIELDS = [
-  ["chaseRate", "Chase %"],
-  ["movedOnRate", "Moved-On %"],
-  ["overallZonePct", "Zone %"],
-  ["qualityAtBatPct", "Quality AB %"],
-] as const;
+const PLATE_DISCIPLINE_LABEL: Record<(typeof BULK_PLATE_DISCIPLINE_FIELDS)[number], string> = {
+  pitchesOutOfZone: "Pitches OOZ",
+  swingsOutOfZone: "Swings OOZ",
+  heartPitches: "Heart Pitches",
+  heartSwings: "Heart Swings",
+  totalPitches: "Total Pitches",
+  poorDecisions: "Poor Decisions",
+  qualityAbs: "QAB",
+};
 
 export default async function BulkFallStatEntryPage() {
   const allActive = await prisma.player.findMany({
@@ -77,8 +75,8 @@ export default async function BulkFallStatEntryPage() {
         <div className="card card-section">
           <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
             Only checked rows are saved — leave a player unchecked if they didn&apos;t play. Rate stats
-            (AVG/OBP/SLG/OPS/K%/BB%) are auto-calculated from these counts, same as the single-entry form. Chase
-            %/Moved-On %/Zone %/Quality AB % are entered as percentages (e.g. 32 for 32%). Use the single-entry form
+            (AVG/OBP/SLG/OPS/K%/BB%/EX%) and plate-discipline rates (Chase Rate/Moved On %/Overall Zone %/QAB%) are
+            all auto-calculated from these counts, same as the single-entry form. Use the single-entry form
             afterward for a specific rate override.
           </p>
           <div className="table-wrap">
@@ -91,11 +89,8 @@ export default async function BulkFallStatEntryPage() {
                   {BULK_FALL_STAT_FIELDS.map((f) => (
                     <th key={f}>{FIELD_LABEL[f]}</th>
                   ))}
-                  {INT_PLATE_FIELDS.map(([f, label]) => (
-                    <th key={f}>{label}</th>
-                  ))}
-                  {PCT_PLATE_FIELDS.map(([f, label]) => (
-                    <th key={f}>{label}</th>
+                  {BULK_PLATE_DISCIPLINE_FIELDS.map((f) => (
+                    <th key={f}>{PLATE_DISCIPLINE_LABEL[f]}</th>
                   ))}
                 </tr>
               </thead>
@@ -120,29 +115,16 @@ export default async function BulkFallStatEntryPage() {
                         />
                       </td>
                     ))}
-                    {INT_PLATE_FIELDS.map(([f]) => (
+                    {BULK_PLATE_DISCIPLINE_FIELDS.map((f) => (
                       <td key={f}>
                         <input className="input" name={`${f}_${p.id}`} type="number" style={{ width: 48, padding: "4px 6px" }} />
-                      </td>
-                    ))}
-                    {PCT_PLATE_FIELDS.map(([f]) => (
-                      <td key={f}>
-                        <input
-                          className="input"
-                          name={`${f}_${p.id}`}
-                          type="number"
-                          step="0.1"
-                          min={0}
-                          max={100}
-                          style={{ width: 52, padding: "4px 6px" }}
-                        />
                       </td>
                     ))}
                   </tr>
                 ))}
                 {players.length === 0 && (
                   <tr>
-                    <td colSpan={3 + BULK_FALL_STAT_FIELDS.length + INT_PLATE_FIELDS.length + PCT_PLATE_FIELDS.length} className="empty-cell">
+                    <td colSpan={3 + BULK_FALL_STAT_FIELDS.length + BULK_PLATE_DISCIPLINE_FIELDS.length} className="empty-cell">
                       No active hitters.
                     </td>
                   </tr>

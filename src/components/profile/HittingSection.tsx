@@ -1,11 +1,13 @@
+"use client";
+
 import { FallStatEntry, HitterPitchRate, HitterExitData, HitterBatTracking, PitchEvent } from "@/generated/prisma/client";
-import { computeRates } from "@/lib/fallStats";
+import { computeRates, computeExPct } from "@/lib/fallStats";
 import { addFallStatEntry } from "@/app/admin/players/[id]/actions";
 import { HeatMapPoint } from "@/components/HeatMap";
-import { fmt, fmtDate, groupBy, normalizeHand, SimpleTable } from "@/components/profile/shared";
-import { CollapsibleGroup } from "@/components/profile/CollapsibleGroup";
+import { fmt, fmtPct, fmtDate, groupBy, normalizeHand } from "@/components/profile/shared";
 import { FallStatEntryForm } from "@/components/profile/FallStatEntryForm";
 import { FallStatEntryRow } from "@/components/profile/FallStatEntryRow";
+import { SessionAverageTable } from "@/components/profile/SessionAverageTable";
 import HittingHeatMapSection from "@/components/profile/HittingHeatMapSection";
 
 export default function HittingSection({
@@ -40,10 +42,15 @@ export default function HittingSection({
       r: acc.r + e.r,
       rbi: acc.rbi + e.rbi,
       sb: acc.sb + e.sb,
+      cs: acc.cs + e.cs,
+      po: acc.po + e.po,
+      ex: acc.ex + e.ex,
+      exOpp: acc.exOpp + e.exOpp,
     }),
-    { pa: 0, ab: 0, h: 0, doubles: 0, triples: 0, hr: 0, bb: 0, hbp: 0, sac: 0, so: 0, r: 0, rbi: 0, sb: 0 }
+    { pa: 0, ab: 0, h: 0, doubles: 0, triples: 0, hr: 0, bb: 0, hbp: 0, sac: 0, so: 0, r: 0, rbi: 0, sb: 0, cs: 0, po: 0, ex: 0, exOpp: 0 }
   );
   const seasonRates = computeRates(totals);
+  const seasonExPct = computeExPct(totals.ex, totals.exOpp);
   const addEntry = addFallStatEntry.bind(null, playerId);
 
   const heatMapPoints: HeatMapPoint[] = pitchEvents.map((p) => ({
@@ -75,9 +82,22 @@ export default function HittingSection({
                 <th colSpan={2}></th>
                 <th>PA</th>
                 <th>AB</th>
+                <th>R</th>
                 <th>H</th>
+                <th>2B</th>
+                <th>3B</th>
                 <th>HR</th>
                 <th>RBI</th>
+                <th>BB</th>
+                <th>SO</th>
+                <th>SB</th>
+                <th>CS</th>
+                <th>PO</th>
+                <th>HBP</th>
+                <th>SAC</th>
+                <th>EX</th>
+                <th>EX OPP</th>
+                <th>EX%</th>
                 <th>AVG</th>
                 <th>OBP</th>
                 <th>SLG</th>
@@ -91,15 +111,28 @@ export default function HittingSection({
                 <td colSpan={2}>Season to date</td>
                 <td>{totals.pa}</td>
                 <td>{totals.ab}</td>
+                <td>{totals.r}</td>
                 <td>{totals.h}</td>
+                <td>{totals.doubles}</td>
+                <td>{totals.triples}</td>
                 <td>{totals.hr}</td>
                 <td>{totals.rbi}</td>
+                <td>{totals.bb}</td>
+                <td>{totals.so}</td>
+                <td>{totals.sb}</td>
+                <td>{totals.cs}</td>
+                <td>{totals.po}</td>
+                <td>{totals.hbp}</td>
+                <td>{totals.sac}</td>
+                <td>{totals.ex}</td>
+                <td>{totals.exOpp}</td>
+                <td>{fmtPct(seasonExPct)}</td>
                 <td>{fmt(seasonRates.avg)}</td>
                 <td>{fmt(seasonRates.obp)}</td>
                 <td>{fmt(seasonRates.slg)}</td>
                 <td>{fmt(seasonRates.ops)}</td>
-                <td>{fmt(seasonRates.kPct)}</td>
-                <td>{fmt(seasonRates.bbPct)}</td>
+                <td>{fmtPct(seasonRates.kPct)}</td>
+                <td>{fmtPct(seasonRates.bbPct)}</td>
               </tr>
             </tbody>
           </table>
@@ -120,58 +153,49 @@ export default function HittingSection({
 
       <div className="card card-section">
         <h2>Pitch Rates (latest sessions)</h2>
-        {pitchRates.length === 0 && <p className="muted">No entries yet.</p>}
-        {groupBy(pitchRates, (r) => r.id).map((g) => (
-          <CollapsibleGroup key={g[0].id} label={`${fmtDate(g[0].sessionDate)} - ${g[0].opponentLabel ?? "Unknown"}`}>
-            <SimpleTable
-              rows={g}
-              columns={[
-                ["swingPct", "Swing %", (r) => fmt(r.swingPct)],
-                ["missPct", "Miss %", (r) => fmt(r.missPct)],
-                ["contactPct", "Contact %", (r) => fmt(r.contactPct)],
-                ["chasePct", "Chase %", (r) => fmt(r.chasePct)],
-                ["inZoneWhiffPct", "In-Zone Whiff %", (r) => fmt(r.inZoneWhiffPct)],
-              ]}
-            />
-          </CollapsibleGroup>
-        ))}
+        <SessionAverageTable
+          groups={groupBy(pitchRates, (r) => r.id)}
+          groupId={(g) => g[0].id}
+          groupLabel={(g) => `${fmtDate(g[0].sessionDate)} - ${g[0].opponentLabel ?? "Unknown"}`}
+          columns={[
+            { key: "swingPct", label: "Swing %", value: (r) => r.swingPct, format: fmtPct },
+            { key: "missPct", label: "Miss %", value: (r) => r.missPct, format: fmtPct },
+            { key: "contactPct", label: "Contact %", value: (r) => r.contactPct, format: fmtPct },
+            { key: "chasePct", label: "Chase %", value: (r) => r.chasePct, format: fmtPct },
+            { key: "inZoneWhiffPct", label: "In-Zone Whiff %", value: (r) => r.inZoneWhiffPct, format: fmtPct },
+          ]}
+        />
       </div>
 
       <div className="card card-section">
         <h2>Exit Data (latest sessions)</h2>
-        {exitData.length === 0 && <p className="muted">No entries yet.</p>}
-        {groupBy(exitData, (r) => r.id).map((g) => (
-          <CollapsibleGroup key={g[0].id} label={`${fmtDate(g[0].sessionDate)} - ${g[0].opponentLabel ?? "Unknown"}`}>
-            <SimpleTable
-              rows={g}
-              columns={[
-                ["exitVelocityAvg", "Avg EV", (r) => fmt(r.exitVelocityAvg, 1)],
-                ["exitVelocity90th", "90th EV", (r) => fmt(r.exitVelocity90th, 1)],
-                ["maxExitVelocity", "Max EV", (r) => fmt(r.maxExitVelocity, 1)],
-                ["launchAngleAvg", "Avg LA", (r) => fmt(r.launchAngleAvg, 1)],
-                ["hardHitPct", "Hard Hit %", (r) => fmt(r.hardHitPct)],
-                ["barrelPct", "Barrel %", (r) => fmt(r.barrelPct)],
-              ]}
-            />
-          </CollapsibleGroup>
-        ))}
+        <SessionAverageTable
+          groups={groupBy(exitData, (r) => r.id)}
+          groupId={(g) => g[0].id}
+          groupLabel={(g) => `${fmtDate(g[0].sessionDate)} - ${g[0].opponentLabel ?? "Unknown"}`}
+          columns={[
+            { key: "exitVelocityAvg", label: "Avg EV", value: (r) => r.exitVelocityAvg, format: (n) => fmt(n, 1) },
+            { key: "exitVelocity90th", label: "90th EV", value: (r) => r.exitVelocity90th, format: (n) => fmt(n, 1) },
+            { key: "maxExitVelocity", label: "Max EV", value: (r) => r.maxExitVelocity, format: (n) => fmt(n, 1) },
+            { key: "launchAngleAvg", label: "Avg LA", value: (r) => r.launchAngleAvg, format: (n) => fmt(n, 1) },
+            { key: "hardHitPct", label: "Hard Hit %", value: (r) => r.hardHitPct, format: fmtPct },
+            { key: "barrelPct", label: "Barrel %", value: (r) => r.barrelPct, format: fmtPct },
+          ]}
+        />
       </div>
 
       <div className="card card-section">
         <h2>Bat Tracking (latest sessions)</h2>
-        {batTracking.length === 0 && <p className="muted">No entries yet.</p>}
-        {groupBy(batTracking, (r) => r.id).map((g) => (
-          <CollapsibleGroup key={g[0].id} label={`${fmtDate(g[0].sessionDate)} - ${g[0].opponentLabel ?? "Unknown"}`}>
-            <SimpleTable
-              rows={g}
-              columns={[
-                ["batSpeed", "Bat Speed", (r) => fmt(r.batSpeed, 1)],
-                ["batAttackAngle", "Attack Angle", (r) => fmt(r.batAttackAngle, 1)],
-                ["batImpactAngle", "Impact Angle", (r) => fmt(r.batImpactAngle, 1)],
-              ]}
-            />
-          </CollapsibleGroup>
-        ))}
+        <SessionAverageTable
+          groups={groupBy(batTracking, (r) => r.id)}
+          groupId={(g) => g[0].id}
+          groupLabel={(g) => `${fmtDate(g[0].sessionDate)} - ${g[0].opponentLabel ?? "Unknown"}`}
+          columns={[
+            { key: "batSpeed", label: "Bat Speed", value: (r) => r.batSpeed, format: (n) => fmt(n, 1) },
+            { key: "batAttackAngle", label: "Attack Angle", value: (r) => r.batAttackAngle, format: (n) => fmt(n, 1) },
+            { key: "batImpactAngle", label: "Impact Angle", value: (r) => r.batImpactAngle, format: (n) => fmt(n, 1) },
+          ]}
+        />
       </div>
 
       <HittingHeatMapSection pitches={heatMapPoints} />

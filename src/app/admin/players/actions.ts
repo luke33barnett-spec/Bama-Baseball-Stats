@@ -6,8 +6,14 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { defaultPasswordFor, generateLoginIdentifier, hashPassword } from "@/lib/players";
 import { ROSTER_2026 } from "@/lib/roster2026";
-import { computeRates, FallStatCounts, BULK_FALL_STAT_FIELDS } from "@/lib/fallStats";
-import { num, optNum, optPct } from "@/lib/formHelpers";
+import {
+  computeRates,
+  computePlateDisciplineRates,
+  computeExPct,
+  FallStatCounts,
+  BULK_FALL_STAT_FIELDS,
+} from "@/lib/fallStats";
+import { num, optNum } from "@/lib/formHelpers";
 import { inningsToOuts, computeManualPitchingRates, BULK_PITCHING_COUNT_FIELDS } from "@/lib/pitchingStats";
 
 export async function createPlayer(formData: FormData) {
@@ -192,6 +198,28 @@ export async function addBulkFallStatEntries(formData: FormData) {
     };
     const rates = computeRates(counts);
 
+    const ex = num(formData, `ex_${player.id}`);
+    const exOpp = num(formData, `exOpp_${player.id}`);
+
+    const pitchesOutOfZone = optNum(formData, `pitchesOutOfZone_${player.id}`);
+    const swingsOutOfZone = optNum(formData, `swingsOutOfZone_${player.id}`);
+    const heartPitches = optNum(formData, `heartPitches_${player.id}`);
+    const heartSwings = optNum(formData, `heartSwings_${player.id}`);
+    const totalPitches = optNum(formData, `totalPitches_${player.id}`);
+    const poorDecisions = optNum(formData, `poorDecisions_${player.id}`);
+    const qualityAbs = optNum(formData, `qualityAbs_${player.id}`);
+
+    const plateDisciplineRates = computePlateDisciplineRates({
+      pitchesOutOfZone,
+      swingsOutOfZone,
+      heartPitches,
+      heartSwings,
+      totalPitches,
+      poorDecisions,
+      qualityAbs,
+      pa: counts.pa,
+    });
+
     await prisma.fallStatEntry.create({
       data: {
         playerId: player.id,
@@ -214,17 +242,20 @@ export async function addBulkFallStatEntries(formData: FormData) {
         hbp: counts.hbp,
         sac: counts.sac,
         bb: counts.bb,
+        ex,
+        exOpp,
 
         ...rates,
+        exPct: computeExPct(ex, exOpp),
 
-        pitchesOutOfZone: optNum(formData, `pitchesOutOfZone_${player.id}`),
-        swingsOutOfZone: optNum(formData, `swingsOutOfZone_${player.id}`),
-        heartPitches: optNum(formData, `heartPitches_${player.id}`),
-        heartSwings: optNum(formData, `heartSwings_${player.id}`),
-        chaseRate: optPct(formData, `chaseRate_${player.id}`),
-        movedOnRate: optPct(formData, `movedOnRate_${player.id}`),
-        overallZonePct: optPct(formData, `overallZonePct_${player.id}`),
-        qualityAtBatPct: optPct(formData, `qualityAtBatPct_${player.id}`),
+        pitchesOutOfZone,
+        swingsOutOfZone,
+        heartPitches,
+        heartSwings,
+        totalPitches,
+        poorDecisions,
+        qualityAbs,
+        ...plateDisciplineRates,
       },
     });
   }

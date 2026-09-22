@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
-import { computeRates, FallStatCounts } from "@/lib/fallStats";
+import { computeRates, computePlateDisciplineRates, computeExPct, FallStatCounts } from "@/lib/fallStats";
 import { inningsToOuts, computeManualPitchingRates } from "@/lib/pitchingStats";
 import { num, optNum, optPct } from "@/lib/formHelpers";
 
@@ -20,9 +20,30 @@ function fallStatDataFromForm(formData: FormData) {
     sac: num(formData, "sac"),
     so: num(formData, "so"),
   };
+  const ex = num(formData, "ex");
+  const exOpp = num(formData, "exOpp");
+
+  const pitchesOutOfZone = optNum(formData, "pitchesOutOfZone");
+  const swingsOutOfZone = optNum(formData, "swingsOutOfZone");
+  const heartPitches = optNum(formData, "heartPitches");
+  const heartSwings = optNum(formData, "heartSwings");
+  const totalPitches = optNum(formData, "totalPitches");
+  const poorDecisions = optNum(formData, "poorDecisions");
+  const qualityAbs = optNum(formData, "qualityAbs");
 
   const overridden = formData.get("ratesOverridden") === "on";
   const computed = computeRates(counts);
+  const computedPlateDiscipline = computePlateDisciplineRates({
+    pitchesOutOfZone,
+    swingsOutOfZone,
+    heartPitches,
+    heartSwings,
+    totalPitches,
+    poorDecisions,
+    qualityAbs,
+    pa: counts.pa,
+  });
+  const computedExPct = computeExPct(ex, exOpp);
 
   return {
     scrimmageLabel: String(formData.get("scrimmageLabel") ?? "").trim(),
@@ -44,6 +65,8 @@ function fallStatDataFromForm(formData: FormData) {
     hbp: counts.hbp,
     sac: counts.sac,
     bb: counts.bb,
+    ex,
+    exOpp,
 
     ratesOverridden: overridden,
     avg: overridden ? optNum(formData, "avg") : computed.avg,
@@ -52,15 +75,19 @@ function fallStatDataFromForm(formData: FormData) {
     ops: overridden ? optNum(formData, "ops") : computed.ops,
     kPct: overridden ? optNum(formData, "kPct") : computed.kPct,
     bbPct: overridden ? optNum(formData, "bbPct") : computed.bbPct,
+    exPct: computedExPct,
 
-    pitchesOutOfZone: optNum(formData, "pitchesOutOfZone"),
-    swingsOutOfZone: optNum(formData, "swingsOutOfZone"),
-    heartPitches: optNum(formData, "heartPitches"),
-    heartSwings: optNum(formData, "heartSwings"),
-    chaseRate: optPct(formData, "chaseRate"),
-    movedOnRate: optPct(formData, "movedOnRate"),
-    overallZonePct: optPct(formData, "overallZonePct"),
-    qualityAtBatPct: optPct(formData, "qualityAtBatPct"),
+    pitchesOutOfZone,
+    swingsOutOfZone,
+    heartPitches,
+    heartSwings,
+    totalPitches,
+    poorDecisions,
+    qualityAbs,
+    chaseRate: computedPlateDiscipline.chaseRate,
+    movedOnRate: computedPlateDiscipline.movedOnRate,
+    overallZonePct: computedPlateDiscipline.overallZonePct,
+    qualityAtBatPct: computedPlateDiscipline.qualityAtBatPct,
   };
 }
 
@@ -127,7 +154,7 @@ function pitchingEntryDataFromForm(formData: FormData) {
     whip: overridden ? optNum(formData, "whip") : computedWhip,
     era: overridden ? optNum(formData, "era") : computedEra,
     baa: overridden ? optNum(formData, "baa") : null,
-    kbbPct: overridden ? optNum(formData, "kbbPct") : null,
+    kbbPct: overridden ? optPct(formData, "kbbPct") : null,
   };
 }
 
@@ -188,6 +215,17 @@ export async function saveMotorPreferences(playerId: string, formData: FormData)
   await requireAdmin();
   const notes = String(formData.get("notes") ?? "");
   await prisma.motorPreferencesProfile.upsert({
+    where: { playerId },
+    create: { playerId, data: { notes } },
+    update: { data: { notes } },
+  });
+  revalidatePath(`/admin/players/${playerId}`);
+}
+
+export async function saveCresseyEval(playerId: string, formData: FormData) {
+  await requireAdmin();
+  const notes = String(formData.get("notes") ?? "");
+  await prisma.cresseyEvalProfile.upsert({
     where: { playerId },
     create: { playerId, data: { notes } },
     update: { data: { notes } },

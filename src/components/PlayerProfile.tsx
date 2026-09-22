@@ -9,9 +9,10 @@ import {
   PitcherPitchTypeSession,
   PitcherPitchEvent,
   MotorPreferencesProfile,
+  CresseyEvalProfile,
   MavenProfile,
 } from "@/generated/prisma/client";
-import { saveMotorPreferences, saveMavenProfile } from "@/app/admin/players/[id]/actions";
+import { saveMotorPreferences, saveCresseyEval, saveMavenProfile } from "@/app/admin/players/[id]/actions";
 import HittingSection from "@/components/profile/HittingSection";
 import PitchingSection from "@/components/profile/PitchingSection";
 import { ProfileNotesForm } from "@/components/profile/shared";
@@ -28,6 +29,7 @@ export default function PlayerProfile({
   pitcherPitchTypes,
   pitcherPitchEvents,
   motorPreferences,
+  cresseyEval,
   mavenProfile,
   editable,
 }: {
@@ -41,10 +43,12 @@ export default function PlayerProfile({
   pitcherPitchTypes: PitcherPitchTypeSession[];
   pitcherPitchEvents: PitcherPitchEvent[];
   motorPreferences: MotorPreferencesProfile | null;
+  cresseyEval: CresseyEvalProfile | null;
   mavenProfile: MavenProfile | null;
   editable: boolean;
 }) {
   const motorNotes = (motorPreferences?.data as { notes?: string } | undefined)?.notes ?? "";
+  const cresseyNotes = (cresseyEval?.data as { notes?: string } | undefined)?.notes ?? "";
   const mavenNotes = (mavenProfile?.data as { notes?: string } | undefined)?.notes ?? "";
 
   const hasHittingData =
@@ -91,16 +95,31 @@ export default function PlayerProfile({
         />
       )}
 
-      <div className="card card-section">
-        <h2>Motor Preferences Profile</h2>
-        {editable ? (
-          <ProfileNotesForm action={saveMotorPreferences.bind(null, player.id)} initial={motorNotes} />
-        ) : (
-          <p className="muted" style={{ whiteSpace: "pre-wrap" }}>
-            {motorNotes || "Not entered yet."}
-          </p>
-        )}
-      </div>
+      {showHitting && (
+        <div className="card card-section">
+          <h2>Motor Preferences Profile</h2>
+          {editable ? (
+            <ProfileNotesForm action={saveMotorPreferences.bind(null, player.id)} initial={motorNotes} />
+          ) : (
+            <p className="muted" style={{ whiteSpace: "pre-wrap" }}>
+              {motorNotes || "Not entered yet."}
+            </p>
+          )}
+        </div>
+      )}
+
+      {showPitching && (
+        <div className="card card-section">
+          <h2>Cressey Eval</h2>
+          {editable ? (
+            <ProfileNotesForm action={saveCresseyEval.bind(null, player.id)} initial={cresseyNotes} />
+          ) : (
+            <p className="muted" style={{ whiteSpace: "pre-wrap" }}>
+              {cresseyNotes || "Not entered yet."}
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="card card-section">
         <h2>Maven Profile</h2>

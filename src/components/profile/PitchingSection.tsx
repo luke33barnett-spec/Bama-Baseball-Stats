@@ -1,11 +1,13 @@
+"use client";
+
 import { PitchingGameEntry, PitcherPitchTypeSession, PitcherPitchEvent } from "@/generated/prisma/client";
 import { computePitchingRates, outsToInnings } from "@/lib/pitchingStats";
 import { addPitchingGameEntry } from "@/app/admin/players/[id]/actions";
 import { HeatMapPoint } from "@/components/HeatMap";
-import { fmt, fmtDate, groupBy, normalizeHand, SimpleTable } from "@/components/profile/shared";
-import { CollapsibleGroup } from "@/components/profile/CollapsibleGroup";
+import { fmt, fmtPct, fmtDate, groupBy, normalizeHand } from "@/components/profile/shared";
 import { PitchingGameEntryForm } from "@/components/profile/PitchingGameEntryForm";
 import { PitchingGameEntryRow } from "@/components/profile/PitchingGameEntryRow";
+import { SessionAverageTable } from "@/components/profile/SessionAverageTable";
 import PitchingHeatMapSection from "@/components/profile/PitchingHeatMapSection";
 
 function fmtIP(outs: number): string {
@@ -161,10 +163,10 @@ export default function PitchingSection({
                 <td>{fmt(seasonRates.era, 2)}</td>
                 <td>{fmt(seasonRates.whip, 2)}</td>
                 <td>{fmt(seasonRates.baa)}</td>
-                <td>{fmt(seasonRates.kbbPct)}</td>
-                <td>{fmt(seasonRates.zonePct)}</td>
-                <td>{fmt(seasonRates.chasePct)}</td>
-                <td>{fmt(seasonRates.whiffPct)}</td>
+                <td>{fmtPct(seasonRates.kbbPct)}</td>
+                <td>{fmtPct(seasonRates.zonePct)}</td>
+                <td>{fmtPct(seasonRates.chasePct)}</td>
+                <td>{fmtPct(seasonRates.whiffPct)}</td>
               </tr>
             </tbody>
           </table>
@@ -185,30 +187,25 @@ export default function PitchingSection({
 
       <div className="card card-section">
         <h2>Pitch Metrics (latest sessions)</h2>
-        {pitcherPitchTypes.length === 0 && <p className="muted">No entries yet.</p>}
-        {groupBy(pitcherPitchTypes, (r) => r.sessionDate.toISOString()).map((g) => (
-          <CollapsibleGroup
-            key={g[0].sessionDate.toISOString()}
-            label={`${fmtDate(g[0].sessionDate)} - ${g[0].opponentLabel ?? "Unknown"}`}
-          >
-            <SimpleTable
-              rows={g}
-              columns={[
-                ["pitchType", "Pitch", (r) => r.pitchType],
-                ["usagePct", "Usage %", (r) => fmt(r.usagePct)],
-                ["velocityAvg", "Velo", (r) => fmt(r.velocityAvg, 1)],
-                ["spinRateAvg", "Spin", (r) => fmt(r.spinRateAvg, 0)],
-                ["inducedVertBreakAvg", "Ind. VB", (r) => fmt(r.inducedVertBreakAvg, 1)],
-                ["horzBreakAvg", "H. Break", (r) => fmt(r.horzBreakAvg, 1)],
-                ["releaseHeightAvg", "Rel Ht", (r) => fmt(r.releaseHeightAvg, 1)],
-                ["extensionAvg", "Exten.", (r) => fmt(r.extensionAvg, 1)],
-                ["vaaAvg", "VAA", (r) => fmt(r.vaaAvg, 1)],
-                ["zonePct", "Zone %", (r) => fmt(r.zonePct)],
-                ["whiffPct", "Whiff %", (r) => fmt(r.whiffPct)],
-              ]}
-            />
-          </CollapsibleGroup>
-        ))}
+        <SessionAverageTable
+          groups={groupBy(pitcherPitchTypes, (r) => r.sessionDate.toISOString())}
+          groupId={(g) => g[0].sessionDate.toISOString()}
+          groupLabel={(g) => `${fmtDate(g[0].sessionDate)} - ${g[0].opponentLabel ?? "Unknown"}`}
+          bucketKey={(r) => r.pitchType}
+          bucketColumnLabel="Pitch"
+          columns={[
+            { key: "usagePct", label: "Usage %", value: (r) => r.usagePct, format: fmtPct },
+            { key: "velocityAvg", label: "Velo", value: (r) => r.velocityAvg, format: (n) => fmt(n, 1) },
+            { key: "spinRateAvg", label: "Spin", value: (r) => r.spinRateAvg, format: (n) => fmt(n, 0) },
+            { key: "inducedVertBreakAvg", label: "Ind. VB", value: (r) => r.inducedVertBreakAvg, format: (n) => fmt(n, 1) },
+            { key: "horzBreakAvg", label: "H. Break", value: (r) => r.horzBreakAvg, format: (n) => fmt(n, 1) },
+            { key: "releaseHeightAvg", label: "Rel Ht", value: (r) => r.releaseHeightAvg, format: (n) => fmt(n, 1) },
+            { key: "extensionAvg", label: "Exten.", value: (r) => r.extensionAvg, format: (n) => fmt(n, 1) },
+            { key: "vaaAvg", label: "VAA", value: (r) => r.vaaAvg, format: (n) => fmt(n, 1) },
+            { key: "zonePct", label: "Zone %", value: (r) => r.zonePct, format: fmtPct },
+            { key: "whiffPct", label: "Whiff %", value: (r) => r.whiffPct, format: fmtPct },
+          ]}
+        />
       </div>
 
       <PitchingHeatMapSection pitches={heatMapPoints} />

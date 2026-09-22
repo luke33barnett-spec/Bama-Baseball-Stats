@@ -55,6 +55,7 @@ model Player {
   pitcherPitchTypes     PitcherPitchTypeSession[]
   pitcherPitchEvents    PitcherPitchEvent[]
   motorPreferences      MotorPreferencesProfile?
+  cresseyEval           CresseyEvalProfile?
   mavenProfile          MavenProfile?
 
   @@map("players")
@@ -87,6 +88,12 @@ model FallStatEntry {
   sac      Int @default(0)
   bb       Int @default(0)
 
+  // "Ex" / "Ex Opp" as written on the sheet — counting stats, with Ex% =
+  // exOpp/ex computed the same way the other rate stats below are.
+  ex     Int @default(0)
+  exOpp  Int @default(0) @map("ex_opp")
+  exPct  Float? @map("ex_pct")
+
   // rate/derived stats - auto-calculated from counting stats by default,
   // but stored (not computed on read) so a coach can override for edge cases
   avg               Float?
@@ -97,14 +104,22 @@ model FallStatEntry {
   bbPct             Float? @map("bb_pct")
   ratesOverridden   Boolean @default(false) @map("rates_overridden")
 
-  // plate discipline / zone data
+  // plate discipline / zone data — pitchesOutOfZone/swingsOutOfZone/
+  // heartPitches/heartSwings/totalPitches/poorDecisions/qualityAbs are the
+  // raw hand-tracked counts; chaseRate/movedOnRate/overallZonePct/
+  // qualityAtBatPct are computed from them the same way avg/obp/etc. are
+  // (auto-calculated by default, storable as an override) — not entered
+  // directly.
   pitchesOutOfZone  Int?   @map("pitches_out_of_zone")
   swingsOutOfZone   Int?   @map("swings_out_of_zone")
   chaseRate         Float? @map("chase_rate")
   heartPitches      Int?   @map("heart_pitches")
   heartSwings       Int?   @map("heart_swings")
   movedOnRate       Float? @map("moved_on_rate")
+  totalPitches      Int?   @map("total_pitches")
+  poorDecisions     Int?   @map("poor_decisions")
   overallZonePct    Float? @map("overall_zone_pct")
+  qualityAbs        Int?   @map("quality_abs")
   qualityAtBatPct   Float? @map("quality_at_bat_pct")
 
   @@index([playerId])
@@ -365,6 +380,19 @@ model MotorPreferencesProfile {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("motor_preferences_profile")
+}
+
+// Pitching-side counterpart to MotorPreferencesProfile — same shape, shown
+// as "Cressey Eval" on a pitcher's profile instead of "Motor Preferences
+// Profile". A two-way player gets both cards, each independent.
+model CresseyEvalProfile {
+  id        String   @id @default(cuid())
+  playerId  String   @unique @map("player_id")
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  data      Json     @default("{}")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("cressey_eval_profile")
 }
 
 model MavenProfile {

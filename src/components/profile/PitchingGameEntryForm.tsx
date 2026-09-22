@@ -96,16 +96,29 @@ export function PitchingGameEntryForm({
           </span>
         </legend>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
-          {(["era", "whip", "baa", "kbbPct"] as const).map((f) => (
+          {(["era", "whip", "baa"] as const).map((f) => (
             <label className="field" key={f}>
-              {f === "kbbPct" ? "K-BB%" : f.toUpperCase()}
+              {f.toUpperCase()}
               <input className="input" name={f} type="number" step="0.001" defaultValue={initial?.[f] ?? undefined} />
             </label>
           ))}
+          <label className="field">
+            K-BB%
+            <input
+              className="input"
+              name="kbbPct"
+              type="number"
+              step="0.1"
+              min={0}
+              max={100}
+              defaultValue={initial?.kbbPct != null ? Math.round(initial.kbbPct * 1000) / 10 : undefined}
+            />
+          </label>
         </div>
         <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>
           Leave unchecked to auto-calculate WHIP (and ERA, if you entered ER above) from the box score. BAA/K-BB%
-          aren&apos;t derivable from these counts alone — enter them here if you have them.
+          aren&apos;t derivable from these counts alone — enter them here if you have them. K-BB% is entered as a
+          percentage (e.g. 15 for 15%), not a decimal.
         </p>
       </fieldset>
 

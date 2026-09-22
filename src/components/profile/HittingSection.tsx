@@ -1,7 +1,7 @@
 "use client";
 
 import { FallStatEntry, HitterPitchRate, HitterExitData, HitterBatTracking, PitchEvent } from "@/generated/prisma/client";
-import { computeRates, computeExPct } from "@/lib/fallStats";
+import { computeRates, computeExPct, computePlateDisciplineRates } from "@/lib/fallStats";
 import { addFallStatEntry } from "@/app/admin/players/[id]/actions";
 import { HeatMapPoint } from "@/components/HeatMap";
 import { fmt, fmtPct, fmtDate, groupBy, normalizeHand } from "@/components/profile/shared";
@@ -51,6 +51,20 @@ export default function HittingSection({
   );
   const seasonRates = computeRates(totals);
   const seasonExPct = computeExPct(totals.ex, totals.exOpp);
+
+  const plateDisciplineTotals = fallStats.reduce(
+    (acc, e) => ({
+      pitchesOutOfZone: acc.pitchesOutOfZone + (e.pitchesOutOfZone ?? 0),
+      swingsOutOfZone: acc.swingsOutOfZone + (e.swingsOutOfZone ?? 0),
+      heartPitches: acc.heartPitches + (e.heartPitches ?? 0),
+      heartSwings: acc.heartSwings + (e.heartSwings ?? 0),
+      totalPitches: acc.totalPitches + (e.totalPitches ?? 0),
+      poorDecisions: acc.poorDecisions + (e.poorDecisions ?? 0),
+      qualityAbs: acc.qualityAbs + (e.qualityAbs ?? 0),
+    }),
+    { pitchesOutOfZone: 0, swingsOutOfZone: 0, heartPitches: 0, heartSwings: 0, totalPitches: 0, poorDecisions: 0, qualityAbs: 0 }
+  );
+  const seasonPlateDiscipline = computePlateDisciplineRates({ ...plateDisciplineTotals, pa: totals.pa });
   const addEntry = addFallStatEntry.bind(null, playerId);
 
   const heatMapPoints: HeatMapPoint[] = pitchEvents.map((p) => ({
@@ -133,6 +147,46 @@ export default function HittingSection({
                 <td>{fmt(seasonRates.ops)}</td>
                 <td>{fmtPct(seasonRates.kPct)}</td>
                 <td>{fmtPct(seasonRates.bbPct)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style={{ marginTop: 4, marginBottom: 8 }}>Plate Discipline</h3>
+        <div className="table-wrap" style={{ marginBottom: 16 }}>
+          <table className="stats-table">
+            <thead>
+              <tr>
+                <th colSpan={2}></th>
+                <th>Pitches OOZ</th>
+                <th>Swings OOZ</th>
+                <th>Chase Rate</th>
+                <th>Heart Pitches</th>
+                <th>Heart Swings</th>
+                <th>Moved On</th>
+                <th>Total Pitches</th>
+                <th>Poor Decisions</th>
+                <th>Overall Zone</th>
+                <th>PA</th>
+                <th>QAB</th>
+                <th>QAB%</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="totals-row">
+                <td colSpan={2}>Season to date</td>
+                <td>{plateDisciplineTotals.pitchesOutOfZone}</td>
+                <td>{plateDisciplineTotals.swingsOutOfZone}</td>
+                <td>{fmtPct(seasonPlateDiscipline.chaseRate)}</td>
+                <td>{plateDisciplineTotals.heartPitches}</td>
+                <td>{plateDisciplineTotals.heartSwings}</td>
+                <td>{fmtPct(seasonPlateDiscipline.movedOnRate)}</td>
+                <td>{plateDisciplineTotals.totalPitches}</td>
+                <td>{plateDisciplineTotals.poorDecisions}</td>
+                <td>{fmtPct(seasonPlateDiscipline.overallZonePct)}</td>
+                <td>{totals.pa}</td>
+                <td>{plateDisciplineTotals.qualityAbs}</td>
+                <td>{fmtPct(seasonPlateDiscipline.qualityAtBatPct)}</td>
               </tr>
             </tbody>
           </table>

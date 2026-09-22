@@ -137,6 +137,7 @@ export function FallStatEntryRow({ playerId, entry, editable }: { playerId: stri
                   ["totalPitches", "Total Pitches", (r) => (r.totalPitches !== null ? String(r.totalPitches) : "-")],
                   ["poorDecisions", "Poor Decisions", (r) => (r.poorDecisions !== null ? String(r.poorDecisions) : "-")],
                   ["overallZonePct", "Overall Zone", (r) => fmtPct(r.overallZonePct)],
+                  ["pa", "PA", (r) => String(r.pa)],
                   ["qualityAbs", "QAB", (r) => (r.qualityAbs !== null ? String(r.qualityAbs) : "-")],
                   ["qualityAtBatPct", "QAB%", (r) => fmtPct(r.qualityAtBatPct)],
                 ]}

@@ -4,6 +4,7 @@ import { addBulkPitchingEntries } from "@/app/admin/players/actions";
 import { BULK_PITCHING_COUNT_FIELDS } from "@/lib/pitchingStats";
 import { classifyByPosition } from "@/lib/playerRole";
 import { BulkEntryTabs } from "@/components/BulkEntryTabs";
+import { PitchingBulkPlayedCells } from "@/components/PitchingBulkPlayedCells";
 
 const FIELD_LABEL: Record<(typeof BULK_PITCHING_COUNT_FIELDS)[number], string> = {
   hits: "H",
@@ -80,23 +81,7 @@ export default async function BulkPitchingEntryPage() {
               <tbody>
                 {players.map((p) => (
                   <tr key={p.id}>
-                    <td>
-                      <input type="checkbox" name={`played_${p.id}`} />
-                    </td>
-                    <td>{p.jerseyNumber ?? "-"}</td>
-                    <td style={{ whiteSpace: "nowrap" }}>
-                      {p.firstName} {p.lastName}
-                    </td>
-                    <td>
-                      <input
-                        className="input"
-                        name={`appearances_${p.id}`}
-                        type="number"
-                        defaultValue={1}
-                        min={1}
-                        style={{ width: 44, padding: "4px 6px" }}
-                      />
-                    </td>
+                    <PitchingBulkPlayedCells playerId={p.id} jerseyNumber={p.jerseyNumber} name={`${p.firstName} ${p.lastName}`} />
                     <td>
                       <input
                         className="input"

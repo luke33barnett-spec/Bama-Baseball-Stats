@@ -78,6 +78,11 @@ export function PitchingGameEntryForm({
           </label>
         ))}
       </div>
+      <p className="faint" style={{ fontSize: 12, marginTop: -4 }}>
+        SAC (sacrifices allowed) feeds into BAA below — a sacrifice isn&apos;t an official at-bat, so it&apos;s
+        subtracted out of Batters Faced the same way it&apos;s subtracted from a hitter&apos;s own AVG. Leave it at 0
+        if there wasn&apos;t one.
+      </p>
 
       <div style={{ display: "flex", gap: 12, alignItems: "flex-end" }}>
         <label className="field" style={{ maxWidth: 120 }}>
@@ -98,6 +103,10 @@ export function PitchingGameEntryForm({
           Optional — enter it (with SAC above) to auto-calculate BAA and K-BB%. Leave blank if unknown.
         </p>
       </div>
+      <p className="faint" style={{ fontSize: 12, marginTop: -8 }}>
+        Zone%/Chase%/Whiff% aren&apos;t entered here — they&apos;re pulled in automatically from this pitcher&apos;s
+        Trackman CSV data on this same date, if any has been uploaded.
+      </p>
 
       <fieldset style={{ marginTop: 8, border: "none" }}>
         <legend style={{ marginBottom: 8 }}>

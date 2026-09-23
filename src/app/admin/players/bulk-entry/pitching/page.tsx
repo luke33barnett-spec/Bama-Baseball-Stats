@@ -60,9 +60,13 @@ export default async function BulkPitchingEntryPage() {
         <div className="card card-section">
           <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
             Only checked rows are saved — leave a pitcher unchecked if they didn&apos;t appear. WHIP auto-calculates
-            from IP/H/BB. ER and Batters Faced are optional — enter ER to auto-calculate ERA, and Batters Faced (with
-            SAC) to auto-calculate BAA and K-BB%; leave either blank if unknown rather than guessing. Use the
-            single-entry form afterward for zone data or a specific rate override.
+            from IP/H/BB. ER and Batters Faced are optional — enter ER to auto-calculate ERA, and Batters Faced to
+            auto-calculate BAA and K-BB%; leave either blank if unknown rather than guessing. SAC (sacrifices
+            allowed) feeds into that same BAA calculation — a sacrifice doesn&apos;t count as an at-bat, so it&apos;s
+            subtracted out of Batters Faced the same way it&apos;s subtracted from a hitter&apos;s AVG; leave it at 0
+            if there wasn&apos;t one. Zone%/Chase%/Whiff% aren&apos;t entered here at all — they&apos;re pulled in
+            automatically from this pitcher&apos;s Trackman CSV data on this same date, if any has been uploaded. Use
+            the single-entry form afterward for a specific rate override.
           </p>
           <div className="table-wrap">
             <table className="stats-table">

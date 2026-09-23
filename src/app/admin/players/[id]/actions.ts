@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { computeRates, computePlateDisciplineRates, computeExPct, FallStatCounts } from "@/lib/fallStats";
-import { inningsToOuts, computeManualPitchingRates } from "@/lib/pitchingStats";
+import { inningsToOuts, computeManualPitchingRates, computePitchingRates } from "@/lib/pitchingStats";
 import { num, optNum, optPct } from "@/lib/formHelpers";
 
 function fallStatDataFromForm(formData: FormData) {
@@ -111,16 +111,16 @@ export async function deleteFallStatEntry(playerId: string, entryId: string) {
 
 /**
  * Manual pitching entry, deliberately narrow: App, IP, Hits, 2B/3B/HR,
- * K, BB, HBP — the counts a coach can realistically track by hand without
- * a Trackman feed. Singles aren't asked for directly (derived as
- * Hits - 2B - 3B - HR at display time). WHIP is always mechanically derived
- * from IP/H/BB. ER is a separate, optional field — when given, ERA is
- * derived from it the same way; when left blank, ERA stays null rather
- * than silently computing a false 0.00. BAA/K-BB%/Zone%/Chase%/Whiff% need
- * batters-faced and pitch-location counts this form doesn't ask for at
- * all, so those are always whatever the coach enters directly via the
- * override fields, never auto-calculated here. Those richer stats still
- * come through fine from a PDF report upload, which does have the data.
+ * K, BB, HBP, SAC, Batters Faced — the counts a coach can realistically
+ * track by hand without a Trackman feed. Singles aren't asked for directly
+ * (derived as Hits - 2B - 3B - HR at display time). WHIP is always
+ * mechanically derived from IP/H/BB. ER is a separate, optional field —
+ * when given, ERA is derived from it the same way; when left blank, ERA
+ * stays null rather than silently computing a false 0.00. BAA/K-BB% derive
+ * from Batters Faced (also optional, for the same no-guessing reason —
+ * leaving it blank keeps both null rather than assuming 0 faced). Zone%/
+ * Chase%/Whiff% need pitch-location counts this form doesn't ask for at
+ * all, so those stay whatever a PDF report upload set, never computed here.
  */
 function pitchingEntryDataFromForm(formData: FormData) {
   const outsRecorded = inningsToOuts(num(formData, "ipWhole"), num(formData, "ipPartial"));
@@ -128,9 +128,27 @@ function pitchingEntryDataFromForm(formData: FormData) {
   const walks = num(formData, "walks");
   const strikeouts = num(formData, "strikeouts");
   const hitBatters = num(formData, "hitBatters");
+  const sacrificesAllowed = num(formData, "sacrificesAllowed");
+  const battersFaced = optNum(formData, "battersFaced");
   const appearances = Math.max(1, num(formData, "appearances") || 1);
   const earnedRuns = optNum(formData, "earnedRuns");
   const { whip: computedWhip, era: computedEra } = computeManualPitchingRates(outsRecorded, hits, walks, earnedRuns);
+  const { baa: computedBaa, kbbPct: computedKbbPct } = computePitchingRates({
+    outs: outsRecorded,
+    earnedRuns: earnedRuns ?? 0,
+    walks,
+    hits,
+    strikeouts,
+    hitBatters,
+    sacrificesAllowed,
+    battersFaced,
+    pitches: null,
+    pitchesInZone: null,
+    pitchesOutOfZone: null,
+    swings: null,
+    swingsOutOfZone: null,
+    whiffs: null,
+  });
 
   const overridden = formData.get("ratesOverridden") === "on";
 
@@ -148,13 +166,15 @@ function pitchingEntryDataFromForm(formData: FormData) {
     walks,
     strikeouts,
     hitBatters,
+    sacrificesAllowed,
+    battersFaced,
     earnedRuns: earnedRuns ?? 0,
 
     ratesOverridden: overridden,
     whip: overridden ? optNum(formData, "whip") : computedWhip,
     era: overridden ? optNum(formData, "era") : computedEra,
-    baa: overridden ? optNum(formData, "baa") : null,
-    kbbPct: overridden ? optPct(formData, "kbbPct") : null,
+    baa: overridden ? optNum(formData, "baa") : computedBaa,
+    kbbPct: overridden ? optPct(formData, "kbbPct") : computedKbbPct,
   };
 }
 

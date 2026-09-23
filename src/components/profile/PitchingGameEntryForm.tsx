@@ -69,6 +69,7 @@ export function PitchingGameEntryForm({
             ["strikeouts", "K", initial?.strikeouts],
             ["walks", "BB", initial?.walks],
             ["hitBatters", "HBP", initial?.hitBatters],
+            ["sacrificesAllowed", "SAC", initial?.sacrificesAllowed],
           ] as const
         ).map(([f, label, value]) => (
           <label className="field" key={f}>
@@ -85,6 +86,16 @@ export function PitchingGameEntryForm({
         </label>
         <p className="faint" style={{ fontSize: 12, marginBottom: 10 }}>
           Optional — enter earned runs to auto-calculate ERA. Leave blank if unknown.
+        </p>
+      </div>
+
+      <div style={{ display: "flex", gap: 12, alignItems: "flex-end" }}>
+        <label className="field" style={{ maxWidth: 120 }}>
+          Batters Faced
+          <input className="input" name="battersFaced" type="number" min={0} defaultValue={initial?.battersFaced ?? undefined} />
+        </label>
+        <p className="faint" style={{ fontSize: 12, marginBottom: 10 }}>
+          Optional — enter it (with SAC above) to auto-calculate BAA and K-BB%. Leave blank if unknown.
         </p>
       </div>
 
@@ -116,9 +127,8 @@ export function PitchingGameEntryForm({
           </label>
         </div>
         <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>
-          Leave unchecked to auto-calculate WHIP (and ERA, if you entered ER above) from the box score. BAA/K-BB%
-          aren&apos;t derivable from these counts alone — enter them here if you have them. K-BB% is entered as a
-          percentage (e.g. 15 for 15%), not a decimal.
+          Leave unchecked to auto-calculate WHIP/ERA from the box score and BAA/K-BB% from Batters Faced (when
+          given). K-BB% is entered as a percentage (e.g. 15 for 15%), not a decimal.
         </p>
       </fieldset>
 

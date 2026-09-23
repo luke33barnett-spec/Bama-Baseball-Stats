@@ -14,7 +14,7 @@ import {
   BULK_FALL_STAT_FIELDS,
 } from "@/lib/fallStats";
 import { num, optNum } from "@/lib/formHelpers";
-import { inningsToOuts, computeManualPitchingRates, BULK_PITCHING_COUNT_FIELDS } from "@/lib/pitchingStats";
+import { inningsToOuts, computeManualPitchingRates, computePitchingRates, BULK_PITCHING_COUNT_FIELDS } from "@/lib/pitchingStats";
 
 export async function createPlayer(formData: FormData) {
   await requireAdmin();
@@ -269,7 +269,8 @@ export async function addBulkFallStatEntries(formData: FormData) {
  * per pitcher marked "Played", sharing a single opponent/date/entered-by.
  * Rate handling matches the single-outing form: WHIP always auto-
  * calculates from IP/H/BB; ERA only if ER was actually entered for that
- * row (blank stays null, never a guessed 0.00). No per-row override here
+ * row (blank stays null, never a guessed 0.00); BAA/K-BB% only if Batters
+ * Faced was entered (same no-guessing reasoning). No per-row override here
  * either — same reasoning as the hitting bulk action.
  */
 export async function addBulkPitchingEntries(formData: FormData) {
@@ -287,8 +288,28 @@ export async function addBulkPitchingEntries(formData: FormData) {
     const outsRecorded = inningsToOuts(num(formData, `ipWhole_${player.id}`), num(formData, `ipPartial_${player.id}`));
     const hits = num(formData, `hits_${player.id}`);
     const walks = num(formData, `walks_${player.id}`);
+    const strikeouts = num(formData, `strikeouts_${player.id}`);
+    const hitBatters = num(formData, `hitBatters_${player.id}`);
+    const sacrificesAllowed = num(formData, `sacrificesAllowed_${player.id}`);
+    const battersFaced = optNum(formData, `battersFaced_${player.id}`);
     const earnedRuns = optNum(formData, `earnedRuns_${player.id}`);
     const { whip, era } = computeManualPitchingRates(outsRecorded, hits, walks, earnedRuns);
+    const { baa, kbbPct } = computePitchingRates({
+      outs: outsRecorded,
+      earnedRuns: earnedRuns ?? 0,
+      walks,
+      hits,
+      strikeouts,
+      hitBatters,
+      sacrificesAllowed,
+      battersFaced,
+      pitches: null,
+      pitchesInZone: null,
+      pitchesOutOfZone: null,
+      swings: null,
+      swingsOutOfZone: null,
+      whiffs: null,
+    });
 
     await prisma.pitchingGameEntry.create({
       data: {
@@ -304,12 +325,16 @@ export async function addBulkPitchingEntries(formData: FormData) {
         triplesAllowed: num(formData, `triplesAllowed_${player.id}`),
         homeRunsAllowed: num(formData, `homeRunsAllowed_${player.id}`),
         walks,
-        strikeouts: num(formData, `strikeouts_${player.id}`),
-        hitBatters: num(formData, `hitBatters_${player.id}`),
+        strikeouts,
+        hitBatters,
+        sacrificesAllowed,
+        battersFaced,
         earnedRuns: earnedRuns ?? 0,
 
         whip,
         era,
+        baa,
+        kbbPct,
       },
     });
   }

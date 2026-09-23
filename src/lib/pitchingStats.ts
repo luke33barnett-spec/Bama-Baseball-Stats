@@ -1,4 +1,4 @@
-/** The simple per-pitcher counting fields on the bulk-entry grid — App/IP/ER get their own columns since they're not plain integer counts. */
+/** The simple per-pitcher counting fields on the bulk-entry grid — App/IP/ER/Batters Faced get their own columns since they're not plain zero-defaulted integer counts. */
 export const BULK_PITCHING_COUNT_FIELDS = [
   "hits",
   "doublesAllowed",
@@ -7,6 +7,7 @@ export const BULK_PITCHING_COUNT_FIELDS = [
   "strikeouts",
   "walks",
   "hitBatters",
+  "sacrificesAllowed",
 ] as const;
 
 export interface PitchingRates {

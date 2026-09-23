@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { computeRates, computePlateDisciplineRates, computeExPct, FallStatCounts } from "@/lib/fallStats";
-import { inningsToOuts, computeManualPitchingRates, computePitchingRates } from "@/lib/pitchingStats";
-import { num, optNum, optPct } from "@/lib/formHelpers";
+import { inningsToOuts, computeManualPitchingRates } from "@/lib/pitchingStats";
+import { num, optNum } from "@/lib/formHelpers";
 
 function fallStatDataFromForm(formData: FormData) {
   const counts: FallStatCounts = {
@@ -110,18 +110,19 @@ export async function deleteFallStatEntry(playerId: string, entryId: string) {
 }
 
 /**
- * Manual pitching entry, deliberately narrow: App, IP, Hits, 2B/3B/HR,
- * K, BB, HBP, SAC, Batters Faced — the counts a coach can realistically
- * track by hand without a Trackman feed. Singles aren't asked for directly
- * (derived as Hits - 2B - 3B - HR at display time). WHIP is always
- * mechanically derived from IP/H/BB. ER is a separate, optional field —
- * when given, ERA is derived from it the same way; when left blank, ERA
- * stays null rather than silently computing a false 0.00. BAA/K-BB% derive
- * from Batters Faced (also optional, for the same no-guessing reason —
- * leaving it blank keeps both null rather than assuming 0 faced). Zone%/
- * Chase%/Whiff% aren't tracked on the manual game log at all — that's
- * exactly what the Pitch Metrics section (from Trackman CSV/PDF data)
- * right below it already covers.
+ * Manual pitching entry, deliberately narrow: App, IP, Hits, 2B/3B/HR, K,
+ * BB, HBP — the counts a coach can realistically track by hand without a
+ * Trackman feed. Singles aren't asked for directly (derived as
+ * Hits - 2B - 3B - HR at display time). WHIP is always mechanically derived
+ * from IP/H/BB. ER is a separate, optional field — when given, ERA is
+ * derived from it the same way; when left blank, ERA stays null rather than
+ * silently computing a false 0.00. K/BB (not K-BB%) is shown as a plain
+ * ratio computed straight from K and BB at display time — see
+ * PitchingGameEntryRow.tsx — so there's nothing to compute or store here.
+ * Zone%/Chase%/Whiff%/BAA aren't tracked on the manual game log at all —
+ * Zone/Chase/Whiff are exactly what the Pitch Metrics section (from
+ * Trackman CSV/PDF data) right below it already covers, and BAA needs a
+ * real Batters Faced count this form doesn't ask for.
  */
 function pitchingEntryDataFromForm(formData: FormData) {
   const outsRecorded = inningsToOuts(num(formData, "ipWhole"), num(formData, "ipPartial"));
@@ -129,27 +130,9 @@ function pitchingEntryDataFromForm(formData: FormData) {
   const walks = num(formData, "walks");
   const strikeouts = num(formData, "strikeouts");
   const hitBatters = num(formData, "hitBatters");
-  const sacrificesAllowed = num(formData, "sacrificesAllowed");
-  const battersFaced = optNum(formData, "battersFaced");
   const appearances = Math.max(1, num(formData, "appearances") || 1);
   const earnedRuns = optNum(formData, "earnedRuns");
   const { whip: computedWhip, era: computedEra } = computeManualPitchingRates(outsRecorded, hits, walks, earnedRuns);
-  const { baa: computedBaa, kbbPct: computedKbbPct } = computePitchingRates({
-    outs: outsRecorded,
-    earnedRuns: earnedRuns ?? 0,
-    walks,
-    hits,
-    strikeouts,
-    hitBatters,
-    sacrificesAllowed,
-    battersFaced,
-    pitches: null,
-    pitchesInZone: null,
-    pitchesOutOfZone: null,
-    swings: null,
-    swingsOutOfZone: null,
-    whiffs: null,
-  });
 
   const overridden = formData.get("ratesOverridden") === "on";
 
@@ -167,15 +150,11 @@ function pitchingEntryDataFromForm(formData: FormData) {
     walks,
     strikeouts,
     hitBatters,
-    sacrificesAllowed,
-    battersFaced,
     earnedRuns: earnedRuns ?? 0,
 
     ratesOverridden: overridden,
     whip: overridden ? optNum(formData, "whip") : computedWhip,
     era: overridden ? optNum(formData, "era") : computedEra,
-    baa: overridden ? optNum(formData, "baa") : computedBaa,
-    kbbPct: overridden ? optPct(formData, "kbbPct") : computedKbbPct,
   };
 }
 

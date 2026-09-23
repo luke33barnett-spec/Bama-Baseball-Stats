@@ -14,7 +14,6 @@ const FIELD_LABEL: Record<(typeof BULK_PITCHING_COUNT_FIELDS)[number], string> =
   strikeouts: "K",
   walks: "BB",
   hitBatters: "HBP",
-  sacrificesAllowed: "SAC",
 };
 
 export default async function BulkPitchingEntryPage() {
@@ -24,7 +23,7 @@ export default async function BulkPitchingEntryPage() {
   });
   const players = allActive.filter((p) => classifyByPosition(p.position).isPitcher);
 
-  const colCount = 3 + 3 + BULK_PITCHING_COUNT_FIELDS.length + 2; // Played, #, Name, App, IP-whole, IP-partial, counts, BF, ER
+  const colCount = 3 + 3 + BULK_PITCHING_COUNT_FIELDS.length + 1; // Played, #, Name, App, IP-whole, IP-partial, counts, ER
 
   return (
     <div>
@@ -60,11 +59,8 @@ export default async function BulkPitchingEntryPage() {
         <div className="card card-section">
           <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
             Only checked rows are saved — leave a pitcher unchecked if they didn&apos;t appear. WHIP auto-calculates
-            from IP/H/BB. ER and Batters Faced are optional — enter ER to auto-calculate ERA, and Batters Faced to
-            auto-calculate BAA and K-BB%; leave either blank if unknown rather than guessing. SAC (sacrifices
-            allowed) feeds into that same BAA calculation — a sacrifice doesn&apos;t count as an at-bat, so it&apos;s
-            subtracted out of Batters Faced the same way it&apos;s subtracted from a hitter&apos;s AVG; leave it at 0
-            if there wasn&apos;t one. Use the single-entry form afterward for a specific rate override.
+            from IP/H/BB. ER is optional — enter it to auto-calculate ERA too; leave it blank if unknown rather than
+            guessing. Use the single-entry form afterward for a specific rate override.
           </p>
           <div className="table-wrap">
             <table className="stats-table">
@@ -79,7 +75,6 @@ export default async function BulkPitchingEntryPage() {
                   {BULK_PITCHING_COUNT_FIELDS.map((f) => (
                     <th key={f}>{FIELD_LABEL[f]}</th>
                   ))}
-                  <th>BF</th>
                   <th>ER</th>
                 </tr>
               </thead>
@@ -119,9 +114,6 @@ export default async function BulkPitchingEntryPage() {
                         />
                       </td>
                     ))}
-                    <td>
-                      <input className="input" name={`battersFaced_${p.id}`} type="number" min={0} style={{ width: 44, padding: "4px 6px" }} />
-                    </td>
                     <td>
                       <input className="input" name={`earnedRuns_${p.id}`} type="number" min={0} style={{ width: 44, padding: "4px 6px" }} />
                     </td>

@@ -1,7 +1,7 @@
 "use client";
 
 import { PitchingGameEntry, PitcherPitchTypeSession, PitcherPitchEvent } from "@/generated/prisma/client";
-import { computePitchingRates, outsToInnings } from "@/lib/pitchingStats";
+import { computeManualPitchingRates, outsToInnings } from "@/lib/pitchingStats";
 import { addPitchingGameEntry } from "@/app/admin/players/[id]/actions";
 import { HeatMapPoint } from "@/components/HeatMap";
 import { fmt, fmtPct, fmtDate, groupBy, normalizeHand } from "@/components/profile/shared";
@@ -41,8 +41,6 @@ export default function PitchingSection({
       hitBatters: acc.hitBatters + e.hitBatters,
       stolenBasesAllowed: acc.stolenBasesAllowed + e.stolenBasesAllowed,
       caughtStealing: acc.caughtStealing + e.caughtStealing,
-      sacrificesAllowed: acc.sacrificesAllowed + e.sacrificesAllowed,
-      battersFaced: acc.battersFaced + (e.battersFaced ?? 0),
     }),
     {
       outs: 0,
@@ -57,26 +55,10 @@ export default function PitchingSection({
       hitBatters: 0,
       stolenBasesAllowed: 0,
       caughtStealing: 0,
-      sacrificesAllowed: 0,
-      battersFaced: 0,
     }
   );
-  const seasonRates = computePitchingRates({
-    outs: totals.outs,
-    earnedRuns: totals.earnedRuns,
-    walks: totals.walks,
-    hits: totals.hits,
-    strikeouts: totals.strikeouts,
-    hitBatters: totals.hitBatters,
-    sacrificesAllowed: totals.sacrificesAllowed,
-    battersFaced: totals.battersFaced || null,
-    pitches: null,
-    pitchesInZone: null,
-    pitchesOutOfZone: null,
-    swings: null,
-    swingsOutOfZone: null,
-    whiffs: null,
-  });
+  const seasonRates = computeManualPitchingRates(totals.outs, totals.hits, totals.walks, totals.earnedRuns);
+  const seasonKbb = totals.walks > 0 ? fmt(totals.strikeouts / totals.walks, 2) : "-";
   const addEntry = addPitchingGameEntry.bind(null, playerId);
 
   const heatMapPoints: HeatMapPoint[] = pitcherPitchEvents.map((p) => ({
@@ -126,8 +108,7 @@ export default function PitchingSection({
                 <th>CS</th>
                 <th>ERA</th>
                 <th>WHIP</th>
-                <th>BAA</th>
-                <th>K-BB%</th>
+                <th>K/BB</th>
               </tr>
             </thead>
             <tbody>
@@ -147,8 +128,7 @@ export default function PitchingSection({
                 <td>{totals.caughtStealing}</td>
                 <td>{fmt(seasonRates.era, 2)}</td>
                 <td>{fmt(seasonRates.whip, 2)}</td>
-                <td>{fmt(seasonRates.baa)}</td>
-                <td>{fmtPct(seasonRates.kbbPct)}</td>
+                <td>{seasonKbb}</td>
               </tr>
             </tbody>
           </table>

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { PitchingGameEntry } from "@/generated/prisma/client";
 import { updatePitchingGameEntry, deletePitchingGameEntry } from "@/app/admin/players/[id]/actions";
-import { fmt, fmtPct, fmtDate, SimpleTable } from "@/components/profile/shared";
+import { fmt, fmtDate, SimpleTable } from "@/components/profile/shared";
 import { CollapsibleGroup } from "@/components/profile/CollapsibleGroup";
 import { PitchingGameEntryForm } from "@/components/profile/PitchingGameEntryForm";
 import { outsToInnings } from "@/lib/pitchingStats";
@@ -122,8 +122,6 @@ export function PitchingGameEntryRow({
               ["h9", "H/9", (r) => fmt(per9(r.hits, r.outsRecorded), 2)],
               ["kbbRatio", "K/BB", (r) => (r.walks > 0 ? fmt(r.strikeouts / r.walks, 2) : "-")],
               ["era", "ERA", (r) => fmt(r.era, 2)],
-              ["baa", "BAA", (r) => fmt(r.baa)],
-              ["kbbPct", "K-BB%", (r) => fmtPct(r.kbbPct)],
             ]}
           />
           {entry.importBatchId && (

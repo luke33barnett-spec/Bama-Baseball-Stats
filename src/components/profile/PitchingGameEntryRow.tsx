@@ -124,9 +124,6 @@ export function PitchingGameEntryRow({
               ["era", "ERA", (r) => fmt(r.era, 2)],
               ["baa", "BAA", (r) => fmt(r.baa)],
               ["kbbPct", "K-BB%", (r) => fmtPct(r.kbbPct)],
-              ["zonePct", "Zone%", (r) => fmtPct(r.zonePct)],
-              ["chasePct", "Chase%", (r) => fmtPct(r.chasePct)],
-              ["whiffPct", "Whiff%", (r) => fmtPct(r.whiffPct)],
             ]}
           />
           {entry.importBatchId && (

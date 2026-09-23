@@ -43,12 +43,6 @@ export default function PitchingSection({
       caughtStealing: acc.caughtStealing + e.caughtStealing,
       sacrificesAllowed: acc.sacrificesAllowed + e.sacrificesAllowed,
       battersFaced: acc.battersFaced + (e.battersFaced ?? 0),
-      pitches: acc.pitches + (e.pitches ?? 0),
-      pitchesInZone: acc.pitchesInZone + (e.pitchesInZone ?? 0),
-      pitchesOutOfZone: acc.pitchesOutOfZone + (e.pitchesOutOfZone ?? 0),
-      swings: acc.swings + (e.swings ?? 0),
-      swingsOutOfZone: acc.swingsOutOfZone + (e.swingsOutOfZone ?? 0),
-      whiffs: acc.whiffs + (e.whiffs ?? 0),
     }),
     {
       outs: 0,
@@ -65,12 +59,6 @@ export default function PitchingSection({
       caughtStealing: 0,
       sacrificesAllowed: 0,
       battersFaced: 0,
-      pitches: 0,
-      pitchesInZone: 0,
-      pitchesOutOfZone: 0,
-      swings: 0,
-      swingsOutOfZone: 0,
-      whiffs: 0,
     }
   );
   const seasonRates = computePitchingRates({
@@ -82,12 +70,12 @@ export default function PitchingSection({
     hitBatters: totals.hitBatters,
     sacrificesAllowed: totals.sacrificesAllowed,
     battersFaced: totals.battersFaced || null,
-    pitches: totals.pitches || null,
-    pitchesInZone: totals.pitchesInZone || null,
-    pitchesOutOfZone: totals.pitchesOutOfZone || null,
-    swings: totals.swings || null,
-    swingsOutOfZone: totals.swingsOutOfZone || null,
-    whiffs: totals.whiffs || null,
+    pitches: null,
+    pitchesInZone: null,
+    pitchesOutOfZone: null,
+    swings: null,
+    swingsOutOfZone: null,
+    whiffs: null,
   });
   const addEntry = addPitchingGameEntry.bind(null, playerId);
 
@@ -140,9 +128,6 @@ export default function PitchingSection({
                 <th>WHIP</th>
                 <th>BAA</th>
                 <th>K-BB%</th>
-                <th>Zone%</th>
-                <th>Chase%</th>
-                <th>Whiff%</th>
               </tr>
             </thead>
             <tbody>
@@ -164,9 +149,6 @@ export default function PitchingSection({
                 <td>{fmt(seasonRates.whip, 2)}</td>
                 <td>{fmt(seasonRates.baa)}</td>
                 <td>{fmtPct(seasonRates.kbbPct)}</td>
-                <td>{fmtPct(seasonRates.zonePct)}</td>
-                <td>{fmtPct(seasonRates.chasePct)}</td>
-                <td>{fmtPct(seasonRates.whiffPct)}</td>
               </tr>
             </tbody>
           </table>

@@ -34,13 +34,6 @@ export function inningsToOuts(whole: number, partial: number): number {
   return whole * 3 + partial;
 }
 
-/** [start, end) UTC-day bounds around a date, for matching a manual outing's gameDate to same-day Trackman rows regardless of time-of-day. */
-export function utcDayRange(date: Date): { start: Date; end: Date } {
-  const start = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
-  return { start, end };
-}
-
 export interface PitchingRateInputs {
   outs: number;
   earnedRuns: number;
@@ -74,37 +67,6 @@ export function computeManualPitchingRates(
   return {
     whip: innings > 0 ? round((hits + walks) / innings, 2) : null,
     era: earnedRuns !== null && innings > 0 ? round((earnedRuns * 9) / innings, 2) : null,
-  };
-}
-
-export interface PitcherZoneCounts {
-  pitches: number;
-  pitchesInZone: number;
-  pitchesOutOfZone: number;
-  swings: number;
-  swingsOutOfZone: number;
-  whiffs: number;
-}
-
-/**
- * Rolls up raw per-pitch Trackman events (isSwing/isMiss/isChase/isInZone,
- * already classified at CSV-import time — see src/lib/importTrackman.ts)
- * into the counts computePitchingRates needs for Zone%/Chase%/Whiff%. Used
- * to backfill a manually-entered game log outing from CSV data on the same
- * date, so a coach doesn't have to re-enter what Trackman already tracked.
- */
-export function aggregatePitcherZoneCounts(
-  events: { isSwing: boolean; isMiss: boolean; isChase: boolean; isInZone: boolean }[]
-): PitcherZoneCounts | null {
-  if (events.length === 0) return null;
-  const pitchesInZone = events.filter((e) => e.isInZone).length;
-  return {
-    pitches: events.length,
-    pitchesInZone,
-    pitchesOutOfZone: events.length - pitchesInZone,
-    swings: events.filter((e) => e.isSwing).length,
-    swingsOutOfZone: events.filter((e) => e.isChase).length,
-    whiffs: events.filter((e) => e.isMiss).length,
   };
 }
 

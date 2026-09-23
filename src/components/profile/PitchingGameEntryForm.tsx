@@ -103,10 +103,6 @@ export function PitchingGameEntryForm({
           Optional — enter it (with SAC above) to auto-calculate BAA and K-BB%. Leave blank if unknown.
         </p>
       </div>
-      <p className="faint" style={{ fontSize: 12, marginTop: -8 }}>
-        Zone%/Chase%/Whiff% aren&apos;t entered here — they&apos;re pulled in automatically from this pitcher&apos;s
-        Trackman CSV data on this same date, if any has been uploaded.
-      </p>
 
       <fieldset style={{ marginTop: 8, border: "none" }}>
         <legend style={{ marginBottom: 8 }}>

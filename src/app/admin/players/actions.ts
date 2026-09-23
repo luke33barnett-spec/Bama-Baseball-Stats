@@ -14,14 +14,7 @@ import {
   BULK_FALL_STAT_FIELDS,
 } from "@/lib/fallStats";
 import { num, optNum } from "@/lib/formHelpers";
-import {
-  inningsToOuts,
-  computeManualPitchingRates,
-  computePitchingRates,
-  aggregatePitcherZoneCounts,
-  utcDayRange,
-  BULK_PITCHING_COUNT_FIELDS,
-} from "@/lib/pitchingStats";
+import { inningsToOuts, computeManualPitchingRates, computePitchingRates, BULK_PITCHING_COUNT_FIELDS } from "@/lib/pitchingStats";
 
 export async function createPlayer(formData: FormData) {
   await requireAdmin();
@@ -277,11 +270,10 @@ export async function addBulkFallStatEntries(formData: FormData) {
  * Rate handling matches the single-outing form: WHIP always auto-
  * calculates from IP/H/BB; ERA only if ER was actually entered for that
  * row (blank stays null, never a guessed 0.00); BAA/K-BB% only if Batters
- * Faced was entered (same no-guessing reasoning). Zone%/Chase%/Whiff% get
- * pulled in automatically from that pitcher's Trackman CSV data on this
- * same gameDate, if any was already uploaded — same as the single-outing
- * form. No per-row override here either — same reasoning as the hitting
- * bulk action.
+ * Faced was entered (same no-guessing reasoning). Zone%/Chase%/Whiff% aren't
+ * tracked here — that's what the Pitch Metrics section (from Trackman CSV/
+ * PDF data) already covers. No per-row override here either — same
+ * reasoning as the hitting bulk action.
  */
 export async function addBulkPitchingEntries(formData: FormData) {
   await requireAdmin();
@@ -289,7 +281,6 @@ export async function addBulkPitchingEntries(formData: FormData) {
   const opponentLabel = String(formData.get("opponentLabel") ?? "").trim();
   const gameDate = new Date(String(formData.get("gameDate")));
   const enteredBy = String(formData.get("enteredBy") ?? "").trim() || null;
-  const { start, end } = utcDayRange(gameDate);
 
   const players = await prisma.player.findMany({ where: { active: true }, select: { id: true } });
 
@@ -305,14 +296,7 @@ export async function addBulkPitchingEntries(formData: FormData) {
     const battersFaced = optNum(formData, `battersFaced_${player.id}`);
     const earnedRuns = optNum(formData, `earnedRuns_${player.id}`);
     const { whip, era } = computeManualPitchingRates(outsRecorded, hits, walks, earnedRuns);
-
-    const trackmanEvents = await prisma.pitcherPitchEvent.findMany({
-      where: { playerId: player.id, sessionDate: { gte: start, lt: end } },
-      select: { isSwing: true, isMiss: true, isChase: true, isInZone: true },
-    });
-    const zoneCounts = aggregatePitcherZoneCounts(trackmanEvents);
-
-    const { baa, kbbPct, zonePct, chasePct, whiffPct } = computePitchingRates({
+    const { baa, kbbPct } = computePitchingRates({
       outs: outsRecorded,
       earnedRuns: earnedRuns ?? 0,
       walks,
@@ -321,12 +305,12 @@ export async function addBulkPitchingEntries(formData: FormData) {
       hitBatters,
       sacrificesAllowed,
       battersFaced,
-      pitches: zoneCounts?.pitches ?? null,
-      pitchesInZone: zoneCounts?.pitchesInZone ?? null,
-      pitchesOutOfZone: zoneCounts?.pitchesOutOfZone ?? null,
-      swings: zoneCounts?.swings ?? null,
-      swingsOutOfZone: zoneCounts?.swingsOutOfZone ?? null,
-      whiffs: zoneCounts?.whiffs ?? null,
+      pitches: null,
+      pitchesInZone: null,
+      pitchesOutOfZone: null,
+      swings: null,
+      swingsOutOfZone: null,
+      whiffs: null,
     });
 
     await prisma.pitchingGameEntry.create({
@@ -349,20 +333,10 @@ export async function addBulkPitchingEntries(formData: FormData) {
         battersFaced,
         earnedRuns: earnedRuns ?? 0,
 
-        pitches: zoneCounts?.pitches ?? null,
-        pitchesInZone: zoneCounts?.pitchesInZone ?? null,
-        pitchesOutOfZone: zoneCounts?.pitchesOutOfZone ?? null,
-        swings: zoneCounts?.swings ?? null,
-        swingsOutOfZone: zoneCounts?.swingsOutOfZone ?? null,
-        whiffs: zoneCounts?.whiffs ?? null,
-
         whip,
         era,
         baa,
         kbbPct,
-        zonePct,
-        chasePct,
-        whiffPct,
       },
     });
   }

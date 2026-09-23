@@ -4,13 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { computeRates, computePlateDisciplineRates, computeExPct, FallStatCounts } from "@/lib/fallStats";
-import {
-  inningsToOuts,
-  computeManualPitchingRates,
-  computePitchingRates,
-  aggregatePitcherZoneCounts,
-  utcDayRange,
-} from "@/lib/pitchingStats";
+import { inningsToOuts, computeManualPitchingRates, computePitchingRates } from "@/lib/pitchingStats";
 import { num, optNum, optPct } from "@/lib/formHelpers";
 
 function fallStatDataFromForm(formData: FormData) {
@@ -125,13 +119,11 @@ export async function deleteFallStatEntry(playerId: string, entryId: string) {
  * stays null rather than silently computing a false 0.00. BAA/K-BB% derive
  * from Batters Faced (also optional, for the same no-guessing reason —
  * leaving it blank keeps both null rather than assuming 0 faced). Zone%/
- * Chase%/Whiff% need pitch-location counts this form doesn't ask for —
- * instead, if a Trackman CSV for this pitcher on this same gameDate has
- * already been uploaded, those get pulled from it automatically so a coach
- * never has to re-enter what Trackman already tracked; otherwise they stay
- * null (never guessed).
+ * Chase%/Whiff% aren't tracked on the manual game log at all — that's
+ * exactly what the Pitch Metrics section (from Trackman CSV/PDF data)
+ * right below it already covers.
  */
-async function pitchingEntryDataFromForm(playerId: string, formData: FormData) {
+function pitchingEntryDataFromForm(formData: FormData) {
   const outsRecorded = inningsToOuts(num(formData, "ipWhole"), num(formData, "ipPartial"));
   const hits = num(formData, "hits");
   const walks = num(formData, "walks");
@@ -141,23 +133,8 @@ async function pitchingEntryDataFromForm(playerId: string, formData: FormData) {
   const battersFaced = optNum(formData, "battersFaced");
   const appearances = Math.max(1, num(formData, "appearances") || 1);
   const earnedRuns = optNum(formData, "earnedRuns");
-  const gameDate = new Date(String(formData.get("gameDate")));
   const { whip: computedWhip, era: computedEra } = computeManualPitchingRates(outsRecorded, hits, walks, earnedRuns);
-
-  const { start, end } = utcDayRange(gameDate);
-  const trackmanEvents = await prisma.pitcherPitchEvent.findMany({
-    where: { playerId, sessionDate: { gte: start, lt: end } },
-    select: { isSwing: true, isMiss: true, isChase: true, isInZone: true },
-  });
-  const zoneCounts = aggregatePitcherZoneCounts(trackmanEvents);
-
-  const {
-    baa: computedBaa,
-    kbbPct: computedKbbPct,
-    zonePct,
-    chasePct,
-    whiffPct,
-  } = computePitchingRates({
+  const { baa: computedBaa, kbbPct: computedKbbPct } = computePitchingRates({
     outs: outsRecorded,
     earnedRuns: earnedRuns ?? 0,
     walks,
@@ -166,19 +143,19 @@ async function pitchingEntryDataFromForm(playerId: string, formData: FormData) {
     hitBatters,
     sacrificesAllowed,
     battersFaced,
-    pitches: zoneCounts?.pitches ?? null,
-    pitchesInZone: zoneCounts?.pitchesInZone ?? null,
-    pitchesOutOfZone: zoneCounts?.pitchesOutOfZone ?? null,
-    swings: zoneCounts?.swings ?? null,
-    swingsOutOfZone: zoneCounts?.swingsOutOfZone ?? null,
-    whiffs: zoneCounts?.whiffs ?? null,
+    pitches: null,
+    pitchesInZone: null,
+    pitchesOutOfZone: null,
+    swings: null,
+    swingsOutOfZone: null,
+    whiffs: null,
   });
 
   const overridden = formData.get("ratesOverridden") === "on";
 
   return {
     opponentLabel: String(formData.get("opponentLabel") ?? "").trim(),
-    gameDate,
+    gameDate: new Date(String(formData.get("gameDate"))),
     enteredBy: String(formData.get("enteredBy") ?? "").trim() || null,
     appearances,
 
@@ -194,27 +171,17 @@ async function pitchingEntryDataFromForm(playerId: string, formData: FormData) {
     battersFaced,
     earnedRuns: earnedRuns ?? 0,
 
-    pitches: zoneCounts?.pitches ?? null,
-    pitchesInZone: zoneCounts?.pitchesInZone ?? null,
-    pitchesOutOfZone: zoneCounts?.pitchesOutOfZone ?? null,
-    swings: zoneCounts?.swings ?? null,
-    swingsOutOfZone: zoneCounts?.swingsOutOfZone ?? null,
-    whiffs: zoneCounts?.whiffs ?? null,
-
     ratesOverridden: overridden,
     whip: overridden ? optNum(formData, "whip") : computedWhip,
     era: overridden ? optNum(formData, "era") : computedEra,
     baa: overridden ? optNum(formData, "baa") : computedBaa,
     kbbPct: overridden ? optPct(formData, "kbbPct") : computedKbbPct,
-    zonePct,
-    chasePct,
-    whiffPct,
   };
 }
 
 export async function addPitchingGameEntry(playerId: string, formData: FormData) {
   await requireAdmin();
-  await prisma.pitchingGameEntry.create({ data: { playerId, ...(await pitchingEntryDataFromForm(playerId, formData)) } });
+  await prisma.pitchingGameEntry.create({ data: { playerId, ...pitchingEntryDataFromForm(formData) } });
   revalidatePath(`/admin/players/${playerId}`);
 }
 
@@ -225,7 +192,7 @@ export async function updatePitchingGameEntry(playerId: string, entryId: string,
   await requireAdmin();
   await prisma.pitchingGameEntry.updateMany({
     where: { id: entryId, importBatchId: null },
-    data: await pitchingEntryDataFromForm(playerId, formData),
+    data: pitchingEntryDataFromForm(formData),
   });
   revalidatePath(`/admin/players/${playerId}`);
 }

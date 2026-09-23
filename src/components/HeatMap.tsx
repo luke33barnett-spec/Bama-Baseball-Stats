@@ -165,12 +165,15 @@ export default function HeatMap({
   pitches,
   handLabels = { L: "vs LHP", R: "vs RHP" },
   perspective = "",
+  viewLabel,
 }: {
   pitches: HeatMapPoint[];
   /** Labels for the handedness filter chips — e.g. {L: "vs LHH", R: "vs RHH"} on a pitcher's page. */
   handLabels?: { L: string; R: string };
   /** Appended to rate-metric labels, e.g. "against" on a pitcher's page ("AVG against"). */
   perspective?: string;
+  /** Which way the chart is oriented, e.g. "Catcher's-eye view" — shown as a badge directly on the chart, not just in surrounding copy, so it travels with a screenshot. */
+  viewLabel?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [pitchTypeFilter, setPitchTypeFilter] = useState<string | null>(null);
@@ -345,14 +348,35 @@ export default function HeatMap({
           </div>
         </div>
 
-        <canvas
-          ref={canvasRef}
-          width={WIDTH}
-          height={HEIGHT}
-          onMouseMove={handleMove}
-          onMouseLeave={() => setHover(null)}
-          style={{ border: "1px solid #ddd", borderRadius: 4, cursor: "crosshair", display: "block" }}
-        />
+        <div style={{ position: "relative", width: WIDTH }}>
+          <canvas
+            ref={canvasRef}
+            width={WIDTH}
+            height={HEIGHT}
+            onMouseMove={handleMove}
+            onMouseLeave={() => setHover(null)}
+            style={{ border: "1px solid #ddd", borderRadius: 4, cursor: "crosshair", display: "block" }}
+          />
+          {viewLabel && (
+            <div
+              style={{
+                position: "absolute",
+                top: 6,
+                left: 6,
+                fontSize: 11,
+                fontWeight: 700,
+                color: "#111",
+                background: "rgba(255,255,255,0.88)",
+                border: "1px solid #ccc",
+                borderRadius: 4,
+                padding: "2px 6px",
+                pointerEvents: "none",
+              }}
+            >
+              {viewLabel}
+            </div>
+          )}
+        </div>
       </div>
 
       <div style={{ minWidth: 210, fontSize: 13, border: "1px solid #ddd", borderRadius: 6, padding: 12 }}>

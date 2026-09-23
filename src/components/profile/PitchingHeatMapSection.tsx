@@ -28,7 +28,12 @@ export default function PitchingHeatMapSection({ pitches }: { pitches: HeatMapPo
       </p>
       <GamePicker games={games} selected={selected} onChange={setSelected} />
       {filteredPitches.length > 0 ? (
-        <HeatMap pitches={filteredPitches} handLabels={{ L: "vs LHH", R: "vs RHH" }} perspective="against" />
+        <HeatMap
+          pitches={filteredPitches}
+          handLabels={{ L: "vs LHH", R: "vs RHH" }}
+          perspective="against"
+          viewLabel="Pitcher's-eye view"
+        />
       ) : (
         <p className="muted">No pitch data for the selected games.</p>
       )}

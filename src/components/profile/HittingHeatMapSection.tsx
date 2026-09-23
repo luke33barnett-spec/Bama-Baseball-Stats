@@ -28,7 +28,7 @@ export default function HittingHeatMapSection({ pitches }: { pitches: HeatMapPoi
       </p>
       <GamePicker games={games} selected={selected} onChange={setSelected} />
       {filteredPitches.length > 0 ? (
-        <HeatMap pitches={filteredPitches} />
+        <HeatMap pitches={filteredPitches} viewLabel="Catcher's-eye view" />
       ) : (
         <p className="muted">No pitch data for the selected games.</p>
       )}

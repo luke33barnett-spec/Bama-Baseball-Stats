@@ -17,7 +17,14 @@ export interface FtpSyncResult {
   errors: { file: string; message: string }[];
 }
 
-/** Lists every .csv file under `remoteDir`, recursing into subdirectories. */
+/**
+ * Lists every .csv file under `remoteDir`, recursing into subdirectories —
+ * except a "_playerpositioning" file, which each session's CSV folder has
+ * alongside the real pitch-by-pitch export. It's a different data shape
+ * (player position tracking, not per-pitch Trackman rows) and would just
+ * come back empty from parseTrackmanRow/parseTrackmanPitcherRow anyway;
+ * skipping it by name avoids downloading and parsing a file we'd throw away.
+ */
 async function listCsvFilesRecursive(client: Client, remoteDir: string): Promise<string[]> {
   const entries: FileInfo[] = await client.list(remoteDir);
   const results: string[] = [];
@@ -25,7 +32,7 @@ async function listCsvFilesRecursive(client: Client, remoteDir: string): Promise
     const remotePath = `${remoteDir.replace(/\/$/, "")}/${entry.name}`;
     if (entry.type === FileType.Directory) {
       results.push(...(await listCsvFilesRecursive(client, remotePath)));
-    } else if (entry.name.toLowerCase().endsWith(".csv")) {
+    } else if (entry.name.toLowerCase().endsWith(".csv") && !entry.name.toLowerCase().includes("playerpositioning")) {
       results.push(remotePath);
     }
   }

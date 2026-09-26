@@ -9,6 +9,24 @@ import { importTrackmanCsv } from "@/lib/importTrackman";
 
 const UPLOADED_BY = "trackman-ftp-sync";
 
+/**
+ * Diagnostic wrapper: the basic-ftp Client's own timeout (set via
+ * `new Client(30000)`) hasn't been firing on the observed hang — every past
+ * attempt has run the full 300s until Vercel's own function timeout killed
+ * it, never our 30s one. That means the hang is happening somewhere below
+ * basic-ftp's own timeout coverage (most likely the raw TCP connect or TLS
+ * handshake itself, before any FTP protocol exchange). Racing each phase
+ * against its own short timeout here can't cancel a truly stuck socket, but
+ * it lets the function return a labeled "which phase never resolved" error
+ * well before Vercel's kill — turning a silent 300s timeout into an answer.
+ */
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`Timed out after ${ms}ms during: ${label}`)), ms)),
+  ]);
+}
+
 export interface FtpSyncResult {
   seen: number;
   imported: string[];
@@ -92,9 +110,13 @@ export async function syncTrackmanFtp(): Promise<FtpSyncResult> {
     // unattended script, so this trusts it explicitly instead. Safe here
     // because FTP_HOST is a fixed, known, team-controlled endpoint (not
     // user-supplied), so this isn't opening the door to an arbitrary host.
-    await client.access({ host, port, user, password, secure: true, secureOptions: { rejectUnauthorized: false } });
+    await withTimeout(
+      client.access({ host, port, user, password, secure: true, secureOptions: { rejectUnauthorized: false } }),
+      20000,
+      "connect + TLS handshake + login"
+    );
 
-    const remotePaths = await listCsvFilesRecursive(client, remoteDir);
+    const remotePaths = await withTimeout(listCsvFilesRecursive(client, remoteDir), 20000, "listing the remote directory");
     result.seen = remotePaths.length;
 
     for (const remotePath of remotePaths) {

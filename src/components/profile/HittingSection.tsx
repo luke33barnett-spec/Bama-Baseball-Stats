@@ -67,6 +67,36 @@ export default function HittingSection({
   const seasonPlateDiscipline = computePlateDisciplineRates({ ...plateDisciplineTotals, pa: totals.pa });
   const addEntry = addFallStatEntry.bind(null, playerId);
 
+  /**
+   * A ball in play only counts toward Exit Data if Trackman actually captured
+   * an exit velocity for it — some batted balls (usually a soft-hit ball the
+   * radar/camera missed) come through with PlayResult set but ExitSpeed
+   * blank, and get silently excluded rather than guessed. Surfaced here so
+   * "no Exit Data this session" (or a lower session count than balls in
+   * play) reads as a known Trackman gap, not a missing/broken upload.
+   */
+  const exitVeloGaps = (() => {
+    const byDate = new Map<string, { total: number; missing: number; opponentLabel: string | null }>();
+    for (const p of pitchEvents) {
+      if (p.pitchCall !== "InPlay") continue;
+      const key = p.sessionDate.toISOString();
+      if (!byDate.has(key)) byDate.set(key, { total: 0, missing: 0, opponentLabel: p.opponentLabel });
+      const entry = byDate.get(key)!;
+      entry.total++;
+      if (p.exitVelocity === null) entry.missing++;
+    }
+    const exitDataDates = new Set(exitData.map((e) => e.sessionDate.toISOString()));
+    return [...byDate.entries()]
+      .filter(([, stats]) => stats.missing > 0)
+      .map(([date, stats]) => ({
+        date,
+        label: `${fmtDate(new Date(date))} - ${stats.opponentLabel ?? "Unknown"}`,
+        missing: stats.missing,
+        total: stats.total,
+        hasExitDataRow: exitDataDates.has(date),
+      }));
+  })();
+
   const heatMapPoints: HeatMapPoint[] = pitchEvents.map((p) => ({
     id: p.id,
     gameKey: p.sessionDate.toISOString(),
@@ -223,6 +253,17 @@ export default function HittingSection({
 
       <div className="card card-section">
         <h2>Exit Data (latest sessions)</h2>
+        {exitVeloGaps.length > 0 && (
+          <div style={{ marginBottom: 12 }}>
+            {exitVeloGaps.map((g) => (
+              <p key={g.date} className="muted" style={{ fontSize: 13, margin: "2px 0" }}>
+                Note: {g.label} — {g.missing} of {g.total} ball{g.total === 1 ? "" : "s"} in play had no exit velocity
+                captured by Trackman
+                {g.hasExitDataRow ? ", excluded from this session's average." : "; no Exit Data row for this session."}
+              </p>
+            ))}
+          </div>
+        )}
         <SessionAverageTable
           groups={groupBy(exitData, (r) => r.id)}
           groupId={(g) => g[0].id}

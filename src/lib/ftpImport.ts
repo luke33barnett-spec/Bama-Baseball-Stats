@@ -86,7 +86,7 @@ export async function syncTrackmanFtp(): Promise<FtpSyncResult> {
   // function timeout in silence.
   const client = new Client(30000);
   try {
-    // trackmanbaseball.com's FTPS cert is self-signed (not issued by a public CA),
+    // ftp.trackmanbaseball.com's FTPS cert is self-signed (not issued by a public CA),
     // which is why FileZilla prompts to trust it on first connect and then
     // remembers that choice — there's no equivalent "remember" step for an
     // unattended script, so this trusts it explicitly instead. Safe here

@@ -1,16 +1,19 @@
 name: Trackman FTP Sync
 
-# PAUSED as of 2026-09-15: testing showed Vercel's serverless functions
-# can't complete the FTP passive-mode data connection to
-# trackmanbaseball.com (control connection + login succeed, but listing
-# the directory hangs until Vercel's function timeout kills it — most
-# likely the FTP server only accepts data connections from a known set of
-# IPs, e.g. campus network, and Vercel's egress IPs aren't in it). No
-# schedule is active — this only runs when someone manually clicks "Run
-# workflow" below, for whenever this gets revisited (e.g. running the sync
-# from a machine on the trusted network instead of from Vercel). The
+# PAUSED as of 2026-09-15: every attempt (scheduled and manual) hung until
+# Vercel's own 300s function timeout killed it. At the time this was
+# attributed to Vercel's egress IPs not being allowlisted for the FTP
+# server's passive-mode data connection.
+#
+# 2026-09-26 update: FTP_HOST was actually wrong the whole time — it was
+# set to trackmanbaseball.com, but the real FTPS host is
+# ftp.trackmanbaseball.com (a different IP entirely). Every past run may
+# have been hitting the wrong server, not a real IP-allowlist wall. Update
+# FTP_HOST on Vercel to ftp.trackmanbaseball.com, then re-run this workflow
+# manually (below) before assuming the IP-allowlist theory still holds. No
+# schedule is active — this only runs via manual "Run workflow" below. The
 # scheduled cron in vercel.json is disabled the same way (empty crons
-# array), not deleted, for the same reason.
+# array), not deleted, pending that retest.
 #
 # Requires a repository secret named CRON_SECRET, matching the CRON_SECRET
 # env var set on the Vercel project (Settings > Secrets and variables >

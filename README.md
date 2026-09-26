@@ -175,16 +175,27 @@ serverless) — only the CLI (`prisma.config.ts`) uses `DIRECT_URL`.
 
 ## Trackman FTP Auto-Sync (currently paused)
 
-**Status as of 2026-09-15: the schedule is off.** Testing showed Vercel's
-serverless functions can't complete the FTP passive-mode data connection
-to `trackmanbaseball.com` — the control connection and login succeed,
-but listing the directory hangs until Vercel's function timeout kills
-it. Most likely the FTP server only accepts data connections from a
-known set of IPs (e.g. the campus network), and Vercel's egress IPs
-aren't in that set. Revisit once intrasquad play starts and there's a
-real file to test against — possible fixes include getting Vercel's
-IPs allowlisted on the FTP server, or running the sync from a machine
-already on the trusted network instead of from Vercel.
+**Status as of 2026-09-15: the schedule is off** pending a retest. Every
+attempt (scheduled and manual) failed the same way — Vercel's function ran
+until its own 300s timeout killed it (`FUNCTION_INVOCATION_TIMEOUT`), well
+past the FTP client's own 30s timeout, meaning the hang was below the level
+our own code could catch. At the time this was attributed to Vercel's
+serverless egress IPs not being allowlisted for the FTP server's
+passive-mode data connection.
+
+**2026-09-26 update: `FTP_HOST` had the wrong value the whole time.**
+`FTP_HOST` (both `.env.example`'s default and, per prior commits, what was
+set on Vercel) was `trackmanbaseball.com` — but the team's actual FTPS host
+is `ftp.trackmanbaseball.com`, a different hostname that resolves to a
+completely different IP. Every past test was very possibly connecting to
+the wrong server the whole time, not hitting a real IP-allowlist wall on
+the correct one. `.env.example` and the code comments are fixed; **the
+Vercel project's `FTP_HOST` env var still needs updating to
+`ftp.trackmanbaseball.com` before retesting** — this repo has no way to
+change that itself. Once it's updated, re-run
+`.github/workflows/trackman-sync.yml` manually (Actions tab → **Run
+workflow**) to see if that alone resolves it, before assuming an IP
+allowlist or a trusted-network machine is still needed.
 
 The framework is left in place, just not running automatically:
 - `vercel.json`'s `crons` array is empty (no scheduled trigger).

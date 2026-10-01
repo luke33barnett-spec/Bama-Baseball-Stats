@@ -2,10 +2,8 @@
 
 import { FallStatEntry, HitterPitchRate, HitterExitData, HitterBatTracking, PitchEvent } from "@/generated/prisma/client";
 import { computeRates, computeExPct, computePlateDisciplineRates } from "@/lib/fallStats";
-import { addFallStatEntry } from "@/app/admin/players/[id]/actions";
 import { HeatMapPoint } from "@/components/HeatMap";
 import { fmt, fmtPct, fmtDate, groupBy, normalizeHand } from "@/components/profile/shared";
-import { FallStatEntryForm } from "@/components/profile/FallStatEntryForm";
 import { FallStatEntryRow } from "@/components/profile/FallStatEntryRow";
 import { SessionAverageTable } from "@/components/profile/SessionAverageTable";
 import HittingHeatMapSection from "@/components/profile/HittingHeatMapSection";
@@ -65,7 +63,6 @@ export default function HittingSection({
     { pitchesOutOfZone: 0, swingsOutOfZone: 0, heartPitches: 0, heartSwings: 0, totalPitches: 0, poorDecisions: 0, qualityAbs: 0 }
   );
   const seasonPlateDiscipline = computePlateDisciplineRates({ ...plateDisciplineTotals, pa: totals.pa });
-  const addEntry = addFallStatEntry.bind(null, playerId);
 
   /**
    * A ball in play only counts toward Exit Data if Trackman actually captured
@@ -226,13 +223,6 @@ export default function HittingSection({
         {fallStats.map((entry) => (
           <FallStatEntryRow key={entry.id} playerId={playerId} entry={entry} editable={editable} />
         ))}
-
-        {editable && (
-          <details>
-            <summary>Add scrimmage entry</summary>
-            <FallStatEntryForm action={addEntry} submitLabel="Save entry" />
-          </details>
-        )}
       </div>
 
       <div className="card card-section">

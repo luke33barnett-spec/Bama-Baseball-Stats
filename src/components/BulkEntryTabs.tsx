@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export function BulkEntryTabs({ active }: { active: "hitting" | "pitching" }) {
   const tabs = [
-    { key: "hitting", label: "Hitting", href: "/admin/players/bulk-entry" },
+    { key: "hitting", label: "Hitter Sheet Sync", href: "/admin/players/bulk-entry" },
     { key: "pitching", label: "Pitching", href: "/admin/players/bulk-entry/pitching" },
   ] as const;
 

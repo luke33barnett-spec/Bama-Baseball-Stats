@@ -139,6 +139,74 @@ fails (with a real error), instead of crashing the whole route (which would
 otherwise take plain CSV uploads down with it, since they'd load the same
 broken module just by hitting the same file).
 
+## Hitter Stats Google Sheet Sync
+
+Hitter stats (`FallStatEntry`) no longer have a manual-entry UI — they're
+synced from the team's hitter stats Google Sheet instead. Pitchers are
+unaffected: pitcher bulk/single-game entry (`/admin/players/bulk-entry/pitching`
+and the single-outing form on a pitcher's profile) still work exactly as
+before. A hitter's Fall Stats entries can still be **edited** from their
+profile page (`FallStatEntryRow`'s Edit button) as a correction safety
+valve — but the next sheet sync replaces that player's entries wholesale, so
+an edit doesn't "stick" past the next sync. The sheet is the source of
+truth, not the app.
+
+**Two sheets feed the sync**, both exported/read as CSV:
+- **Totals** — one row per hitter ("First Last"), season-to-date counting
+  stats (PA, AB, H, 2B/3B/HR, BB, SO, etc., plus EX/EX OPP). Its own rate
+  columns (AVG, EX%, BB/K, ...) are ignored — the app recomputes every rate
+  from the raw counts itself (`computeRates`/`computeExPct` in
+  `src/lib/fallStats.ts`), the same "never trust a derived number, only the
+  counts" principle the rest of the app follows.
+- **QAB** — one row per hitter, named by **last name only** (`"Taylor, E."`
+  when two hitters share a last name), with the raw plate-discipline counts:
+  `Takes OOZ`/`Total OOZ` (chase rate), `Heart Swings`/`Heart Total` (moved-on
+  rate), `Poor Decisions`/`Total Pitches` (overall zone rate), and `QAB`.
+  Optional — a hitter with no QAB row just gets `null` plate-discipline
+  fields, same as a manually-entered row that skipped them.
+
+Both parsers (`src/lib/sheetSync.ts`) find their header row by looking for a
+"Player" column (so title rows above it, like "ALABAMA BASEBALL — FALL
+STATS", are fine) and stop at a blank row or a "Totals" row.
+
+**Sync replaces, not appends:** for every hitter on the Totals sheet,
+`syncHittersFromSheets` deletes that player's existing `FallStatEntry` rows
+and creates exactly one new one holding the sheet's current season-to-date
+line. This is deliberate — `HittingSection`'s "Season to date" row sums
+*every* `FallStatEntry` a player has, so leaving old per-scrimmage rows next
+to a new season-cumulative row would double-count. Player matching reuses
+`resolvePlayerByDisplayName` (Totals sheet, "First Last", auto-creates an
+unmatched name) and a last-name(+first-initial) matcher for the QAB sheet
+(never auto-creates — a last-name-only row has nothing to create a player
+from; an unmatched QAB row is reported back, not guessed).
+
+**Three ways a sync happens:**
+1. **Live, via the Google Apps Script webhook** — `/api/webhooks/sheet-sync`
+   (bearer-secret auth, `SHEET_SYNC_SECRET`). See
+   `docs/google-apps-script-sheet-sync.gs` — paste it into the sheet's
+   Extensions > Apps Script editor, set `SYNC_SECRET` to match the
+   `SHEET_SYNC_SECRET` env var on Vercel, and add an **installable** "On
+   edit" trigger (Apps Script editor's left sidebar → Triggers (clock icon)
+   → **+ Add Trigger** → function `onEditInstallable`, event source "From
+   spreadsheet", event type "On edit"). This has to be an installable
+   trigger, not the auto-detected simple `onEdit(e)` — a simple trigger runs
+   sandboxed and can't make the outbound `UrlFetchApp` call this needs. The
+   first save of the trigger prompts a one-time Google OAuth authorization
+   (the script is calling an external URL) — that's expected.
+2. **Manual, via the admin UI** — `/admin/players/bulk-entry` ("Hitter Sheet
+   Sync" tab) takes a Totals CSV (required) and QAB CSV (optional) as file
+   uploads and runs the same sync. Used for the initial backfill, and as a
+   fallback if the live trigger isn't firing for some reason.
+3. **Directly**, by calling `syncHittersFromSheets(totalsCsv, qabCsv)` from
+   `src/lib/sheetSync.ts` — both other paths are thin wrappers around it.
+
+**Setup — env var:** `SHEET_SYNC_SECRET` — any random string, set on Vercel
+and mirrored into the Apps Script's `SYNC_SECRET` constant. Same
+bearer-token pattern as `CRON_SECRET` for the Trackman sync. Leave it unset
+locally/on Vercel and the webhook route just 401s every request — the admin
+upload path (`/api/admin/sheet-sync`) doesn't need it, since it's already
+behind the admin login.
+
 ## Heat maps
 
 Both the hitting and pitching profile sections render an interactive heat map

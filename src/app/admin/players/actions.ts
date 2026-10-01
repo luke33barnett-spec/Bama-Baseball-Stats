@@ -6,15 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { defaultPasswordFor, generateLoginIdentifier, hashPassword } from "@/lib/players";
 import { ROSTER_2026 } from "@/lib/roster2026";
-import {
-  computeRates,
-  computePlateDisciplineRates,
-  computeExPct,
-  FallStatCounts,
-  BULK_FALL_STAT_FIELDS,
-} from "@/lib/fallStats";
 import { num, optNum } from "@/lib/formHelpers";
-import { inningsToOuts, computeManualPitchingRates, BULK_PITCHING_COUNT_FIELDS } from "@/lib/pitchingStats";
+import { inningsToOuts, computeManualPitchingRates } from "@/lib/pitchingStats";
 
 export async function createPlayer(formData: FormData) {
   await requireAdmin();
@@ -166,107 +159,8 @@ export async function importRoster2026() {
 }
 
 /**
- * One entry per player who was marked "Played" on the bulk-entry grid,
- * sharing a single scrimmage/date/entered-by across the whole batch.
- * Fields are read per-player as "<field>_<playerId>" (see BulkFallStatForm).
- * Rates are always auto-calculated here — no per-row override, unlike the
- * single-player form; use that form afterward for a specific correction.
- */
-export async function addBulkFallStatEntries(formData: FormData) {
-  await requireAdmin();
-
-  const scrimmageLabel = String(formData.get("scrimmageLabel") ?? "").trim();
-  const gameDate = new Date(String(formData.get("gameDate")));
-  const enteredBy = String(formData.get("enteredBy") ?? "").trim() || null;
-
-  const players = await prisma.player.findMany({ where: { active: true }, select: { id: true } });
-
-  for (const player of players) {
-    if (formData.get(`played_${player.id}`) !== "on") continue;
-
-    const counts: FallStatCounts = {
-      pa: num(formData, `pa_${player.id}`),
-      ab: num(formData, `ab_${player.id}`),
-      h: num(formData, `h_${player.id}`),
-      doubles: num(formData, `doubles_${player.id}`),
-      triples: num(formData, `triples_${player.id}`),
-      hr: num(formData, `hr_${player.id}`),
-      bb: num(formData, `bb_${player.id}`),
-      hbp: num(formData, `hbp_${player.id}`),
-      sac: num(formData, `sac_${player.id}`),
-      so: num(formData, `so_${player.id}`),
-    };
-    const rates = computeRates(counts);
-
-    const ex = num(formData, `ex_${player.id}`);
-    const exOpp = num(formData, `exOpp_${player.id}`);
-
-    const pitchesOutOfZone = optNum(formData, `pitchesOutOfZone_${player.id}`);
-    const swingsOutOfZone = optNum(formData, `swingsOutOfZone_${player.id}`);
-    const heartPitches = optNum(formData, `heartPitches_${player.id}`);
-    const heartSwings = optNum(formData, `heartSwings_${player.id}`);
-    const totalPitches = optNum(formData, `totalPitches_${player.id}`);
-    const poorDecisions = optNum(formData, `poorDecisions_${player.id}`);
-    const qualityAbs = optNum(formData, `qualityAbs_${player.id}`);
-
-    const plateDisciplineRates = computePlateDisciplineRates({
-      pitchesOutOfZone,
-      swingsOutOfZone,
-      heartPitches,
-      heartSwings,
-      totalPitches,
-      poorDecisions,
-      qualityAbs,
-      pa: counts.pa,
-    });
-
-    await prisma.fallStatEntry.create({
-      data: {
-        playerId: player.id,
-        scrimmageLabel,
-        gameDate,
-        enteredBy,
-
-        pa: counts.pa,
-        ab: counts.ab,
-        r: num(formData, `r_${player.id}`),
-        h: counts.h,
-        doubles: counts.doubles,
-        triples: counts.triples,
-        hr: counts.hr,
-        rbi: num(formData, `rbi_${player.id}`),
-        so: counts.so,
-        sb: num(formData, `sb_${player.id}`),
-        cs: num(formData, `cs_${player.id}`),
-        po: num(formData, `po_${player.id}`),
-        hbp: counts.hbp,
-        sac: counts.sac,
-        bb: counts.bb,
-        ex,
-        exOpp,
-
-        ...rates,
-        exPct: computeExPct(ex, exOpp),
-
-        pitchesOutOfZone,
-        swingsOutOfZone,
-        heartPitches,
-        heartSwings,
-        totalPitches,
-        poorDecisions,
-        qualityAbs,
-        ...plateDisciplineRates,
-      },
-    });
-  }
-
-  revalidatePath("/admin/players");
-  redirect("/admin/players");
-}
-
-/**
- * Pitching counterpart to addBulkFallStatEntries — one PitchingGameEntry
- * per pitcher marked "Played", sharing a single opponent/date/entered-by.
+ * One PitchingGameEntry per pitcher marked "Played" on the bulk-entry grid,
+ * sharing a single opponent/date/entered-by across the whole batch.
  * Rate handling matches the single-outing form: WHIP always auto-
  * calculates from IP/H/BB; ERA only if ER was actually entered for that row
  * (blank stays null, never a guessed 0.00). K/BB (not K-BB%) is shown as a
@@ -274,8 +168,7 @@ export async function addBulkFallStatEntries(formData: FormData) {
  * nothing to compute or store here. Zone%/Chase%/Whiff%/BAA aren't tracked
  * here — Zone/Chase/Whiff are what the Pitch Metrics section (from Trackman
  * CSV/PDF data) already covers, and BAA needs a real Batters Faced count
- * this sheet doesn't ask for. No per-row override here either — same
- * reasoning as the hitting bulk action.
+ * this sheet doesn't ask for. No per-row override here either.
  */
 export async function addBulkPitchingEntries(formData: FormData) {
   await requireAdmin();

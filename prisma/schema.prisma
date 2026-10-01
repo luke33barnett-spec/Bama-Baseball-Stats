@@ -89,7 +89,7 @@ model FallStatEntry {
   bb       Int @default(0)
 
   // "Ex" / "Ex Opp" as written on the sheet — counting stats, with Ex% =
-  // exOpp/ex computed the same way the other rate stats below are.
+  // ex/exOpp computed the same way the other rate stats below are.
   ex     Int @default(0)
   exOpp  Int @default(0) @map("ex_opp")
   exPct  Float? @map("ex_pct")

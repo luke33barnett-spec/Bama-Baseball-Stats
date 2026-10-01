@@ -37,7 +37,11 @@ export default async function PlayersPage() {
         <h1>Players</h1>
         <p className="subtitle">
           <Link href="/admin/players/bulk-entry" style={{ color: "var(--crimson)", fontWeight: 600 }}>
-            + Bulk scrimmage entry
+            Sync hitters from Google Sheet
+          </Link>
+          {" · "}
+          <Link href="/admin/players/bulk-entry/pitching" style={{ color: "var(--crimson)", fontWeight: 600 }}>
+            + Bulk scrimmage entry (pitching)
           </Link>
         </p>
       </div>

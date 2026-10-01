@@ -1,34 +1,3 @@
-export const BULK_FALL_STAT_FIELDS = [
-  "pa",
-  "ab",
-  "r",
-  "h",
-  "doubles",
-  "triples",
-  "hr",
-  "rbi",
-  "bb",
-  "so",
-  "sb",
-  "cs",
-  "po",
-  "hbp",
-  "sac",
-  "ex",
-  "exOpp",
-] as const;
-
-/** The raw hand-tracked plate-discipline counts — chaseRate/movedOnRate/overallZonePct/qualityAtBatPct are computed from these, not entered directly. */
-export const BULK_PLATE_DISCIPLINE_FIELDS = [
-  "pitchesOutOfZone",
-  "swingsOutOfZone",
-  "heartPitches",
-  "heartSwings",
-  "totalPitches",
-  "poorDecisions",
-  "qualityAbs",
-] as const;
-
 export interface FallStatCounts {
   pa: number;
   ab: number;
@@ -96,17 +65,19 @@ export interface PlateDisciplineRates {
   qualityAtBatPct: number | null;
 }
 
-/** chase rate = swings OOZ / pitches OOZ; moved-on % = heart swings / heart pitches; overall zone % = poor decisions / total pitches; quality AB % = quality ABs / PA. */
+/** chase rate = swings OOZ / pitches OOZ; moved-on % = heart swings / heart pitches; overall zone % = (total pitches - poor decisions) / total pitches, i.e. the good-decision rate; quality AB % = quality ABs / PA. */
 export function computePlateDisciplineRates(c: PlateDisciplineCounts): PlateDisciplineRates {
+  const goodDecisions =
+    c.totalPitches !== null && c.poorDecisions !== null ? c.totalPitches - c.poorDecisions : null;
   return {
     chaseRate: safeDiv(c.swingsOutOfZone, c.pitchesOutOfZone),
     movedOnRate: safeDiv(c.heartSwings, c.heartPitches),
-    overallZonePct: safeDiv(c.poorDecisions, c.totalPitches),
+    overallZonePct: safeDiv(goodDecisions, c.totalPitches),
     qualityAtBatPct: safeDiv(c.qualityAbs, c.pa),
   };
 }
 
-/** Ex% = exOpp / ex, same "no guessed 0" treatment as the other rate stats. */
+/** Ex% = ex / exOpp, same "no guessed 0" treatment as the other rate stats. */
 export function computeExPct(ex: number, exOpp: number): number | null {
-  return safeDiv(exOpp, ex);
+  return safeDiv(ex, exOpp);
 }

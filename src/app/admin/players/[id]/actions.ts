@@ -91,12 +91,6 @@ function fallStatDataFromForm(formData: FormData) {
   };
 }
 
-export async function addFallStatEntry(playerId: string, formData: FormData) {
-  await requireAdmin();
-  await prisma.fallStatEntry.create({ data: { playerId, ...fallStatDataFromForm(formData) } });
-  revalidatePath(`/admin/players/${playerId}`);
-}
-
 export async function updateFallStatEntry(playerId: string, entryId: string, formData: FormData) {
   await requireAdmin();
   await prisma.fallStatEntry.update({ where: { id: entryId }, data: fallStatDataFromForm(formData) });

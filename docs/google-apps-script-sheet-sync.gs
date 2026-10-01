@@ -7,11 +7,23 @@
  * Sheet Sync" section — a simple/auto-detected onEdit(e) can't make the
  * outbound HTTP call this needs, it has to be an installable trigger).
  *
- * What it does: on every edit to either sheet, converts both the Totals and
- * QAB sheets to CSV text (same shape as File > Download > CSV) and POSTs
- * them as JSON to the app's sync webhook. The app re-derives every rate stat
- * from the raw counts itself — it doesn't trust this sheet's own AVG/EX%/etc
- * formulas — so this only needs to ship the raw columns faithfully.
+ * What it does: on every edit anywhere in the workbook, converts both the
+ * Totals and QAB sheets to CSV text (same shape as File > Download > CSV)
+ * and POSTs them as JSON to the app's sync webhook. The app re-derives every
+ * rate stat from the raw counts itself — it doesn't trust this sheet's own
+ * AVG/EX%/etc formulas — so this only needs to ship the raw columns
+ * faithfully.
+ *
+ * Syncs on *every* edit, not just ones on the Totals/QAB tabs themselves —
+ * those two are formula-driven off the individual per-player tabs, and
+ * Google Sheets' onEdit only fires for the cell a person directly typed
+ * into, never for a cell that merely recalculated as a side effect. So the
+ * actual edit always lands on some other tab, and Totals/QAB only change a
+ * moment later via formula — there's no reliable way to tell from the event
+ * alone whether that recalculation is "done", so this just re-reads and
+ * re-syncs Totals/QAB on every edit, trusting Sheets to have already
+ * recalculated them by the time this function runs (same guarantee any
+ * spreadsheet automation like this relies on).
  */
 
 // The deployed app's sync webhook. Same shape as the Vercel URL used
@@ -28,12 +40,6 @@ const QAB_SHEET_NAME = "QAB";
 
 function onEditInstallable(e) {
   try {
-    const editedSheetName = e && e.range ? e.range.getSheet().getName() : null;
-    // Only worth a sync if the edit happened on one of the two sheets we
-    // actually read — anything else (a notes tab, etc.) is a no-op.
-    if (editedSheetName && editedSheetName !== TOTALS_SHEET_NAME && editedSheetName !== QAB_SHEET_NAME) {
-      return;
-    }
     syncNow();
   } catch (err) {
     SpreadsheetApp.getActiveSpreadsheet().toast("Sync failed: " + err, "Bama Baseball Stats", 10);

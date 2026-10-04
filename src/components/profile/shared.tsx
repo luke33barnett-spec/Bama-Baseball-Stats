@@ -18,8 +18,18 @@ export function fmtPct(n: number | null | undefined): string {
   return `${Math.round(n * 100)}%`;
 }
 
+/**
+ * Every date field this app stores (sessionDate, gameDate) is a calendar
+ * date parsed from a date-only string ("2026-09-25" from a Trackman CSV, or
+ * a <input type="date">'s "yyyy-mm-dd") — which JS parses as UTC midnight,
+ * not local midnight (see toDateInputValue's comment for the same
+ * convention). Formatting with the browser's local timezone would shift
+ * that back a day for anyone west of UTC (including Alabama) — pinning the
+ * display to UTC is what keeps the date on screen matching the date in the
+ * source file/form.
+ */
 export function fmtDate(d: Date): string {
-  return new Date(d).toLocaleDateString();
+  return new Date(d).toLocaleDateString(undefined, { timeZone: "UTC" });
 }
 
 /** yyyy-mm-dd for a <input type="date"> defaultValue, read back with UTC getters to match how gameDate was parsed from that same input format (new Date("yyyy-mm-dd") is UTC midnight). */

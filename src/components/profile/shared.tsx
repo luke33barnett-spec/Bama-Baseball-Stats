@@ -1,12 +1,3 @@
-/** Normalizes Trackman's "Left"/"Right" (or "L"/"R") to a single letter for filtering. */
-export function normalizeHand(raw: string | null | undefined): "L" | "R" | null {
-  if (!raw) return null;
-  const c = raw.trim().toUpperCase();
-  if (c.startsWith("L")) return "L";
-  if (c.startsWith("R")) return "R";
-  return null;
-}
-
 export function fmt(n: number | null | undefined, digits = 3): string {
   if (n === null || n === undefined) return "-";
   return n.toFixed(digits);

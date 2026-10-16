@@ -15,6 +15,7 @@ export default async function PlayerHomePage() {
     pitchingGameEntries,
     pitcherPitchTypes,
     pitcherPitchEvents,
+    gameReports,
     motorPreferences,
     cresseyEval,
     mavenProfile,
@@ -27,6 +28,11 @@ export default async function PlayerHomePage() {
     prisma.pitchingGameEntry.findMany({ where: { playerId: player.id }, orderBy: { gameDate: "desc" } }),
     prisma.pitcherPitchTypeSession.findMany({ where: { playerId: player.id }, orderBy: { sessionDate: "desc" }, take: 40 }),
     prisma.pitcherPitchEvent.findMany({ where: { playerId: player.id }, orderBy: { sessionDate: "desc" }, take: 500 }),
+    prisma.gameReport.findMany({
+      where: { playerId: player.id },
+      orderBy: { sessionDate: "desc" },
+      select: { id: true, sessionDate: true, opponentLabel: true, role: true, createdAt: true },
+    }),
     prisma.motorPreferencesProfile.findUnique({ where: { playerId: player.id } }),
     prisma.cresseyEvalProfile.findUnique({ where: { playerId: player.id } }),
     prisma.mavenProfile.findUnique({ where: { playerId: player.id } }),
@@ -43,6 +49,7 @@ export default async function PlayerHomePage() {
       pitchingGameEntries={pitchingGameEntries}
       pitcherPitchTypes={pitcherPitchTypes}
       pitcherPitchEvents={pitcherPitchEvents}
+      gameReports={gameReports}
       motorPreferences={motorPreferences}
       cresseyEval={cresseyEval}
       mavenProfile={mavenProfile}

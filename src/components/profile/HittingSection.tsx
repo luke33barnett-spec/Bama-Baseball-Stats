@@ -3,7 +3,8 @@
 import { FallStatEntry, HitterPitchRate, HitterExitData, HitterBatTracking, PitchEvent } from "@/generated/prisma/client";
 import { computeRates, computeExPct, computePlateDisciplineRates } from "@/lib/fallStats";
 import { HeatMapPoint } from "@/components/HeatMap";
-import { fmt, fmtPct, fmtDate, groupBy, normalizeHand } from "@/components/profile/shared";
+import { fmt, fmtPct, fmtDate, groupBy } from "@/components/profile/shared";
+import { normalizeHand } from "@/lib/trackman";
 import { FallStatEntryRow } from "@/components/profile/FallStatEntryRow";
 import { SessionAverageTable } from "@/components/profile/SessionAverageTable";
 import HittingHeatMapSection from "@/components/profile/HittingHeatMapSection";

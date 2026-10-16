@@ -54,6 +54,7 @@ model Player {
   pitchingGameEntries   PitchingGameEntry[]
   pitcherPitchTypes     PitcherPitchTypeSession[]
   pitcherPitchEvents    PitcherPitchEvent[]
+  gameReports           GameReport[]
   motorPreferences      MotorPreferencesProfile?
   cresseyEval           CresseyEvalProfile?
   mavenProfile          MavenProfile?
@@ -146,6 +147,7 @@ model ImportBatch {
   pitcherPitchTypes   PitcherPitchTypeSession[]
   pitcherPitchEvents  PitcherPitchEvent[]
   pitchingGameEntries PitchingGameEntry[]
+  gameReports         GameReport[]
 
   @@map("import_batches")
 }
@@ -367,6 +369,34 @@ model PitcherPitchEvent {
 
   @@index([playerId])
   @@map("pitcher_pitch_events")
+}
+
+enum GameReportRole {
+  hitting
+  pitching
+}
+
+// A generated "Post Game Report" PDF, auto-created at CSV-upload time for
+// every player/role that appears in the file (one per player per session
+// date per role — a two-way player who both hit and pitched in one session
+// gets two separate rows). The PDF is built once, here, rather than
+// re-rendered on every view, since its inputs (pitch events for that
+// session) never change after import.
+model GameReport {
+  id            String         @id @default(cuid())
+  playerId      String         @map("player_id")
+  player        Player         @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  importBatchId String         @map("import_batch_id")
+  importBatch   ImportBatch    @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+  sessionDate   DateTime       @map("session_date")
+  opponentLabel String?        @map("opponent_label")
+  role          GameReportRole
+  pdf           Bytes
+  createdAt     DateTime       @default(now()) @map("created_at")
+
+  @@unique([playerId, sessionDate, role, importBatchId])
+  @@index([playerId])
+  @@map("game_reports")
 }
 
 // One-time profiles: entered once per player, editable anytime, not tied to

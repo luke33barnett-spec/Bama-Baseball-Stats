@@ -1,0 +1,315 @@
+/**
+ * Computes the data behind a Post Game Report PDF (one per player, per
+ * session date, per role) from the same per-pitch Trackman rows the rest of
+ * the import pipeline already parses — nothing here is persisted; it's
+ * recomputed fresh at import time and handed straight to the PDF renderer.
+ */
+import { TrackmanPitcherRow, TrackmanRow, isBarrel, isInZone, isStrike, isSwing, isWhiff, normalizeHand, paKey } from "@/lib/trackman";
+
+function round(n: number, digits = 3): number {
+  const factor = 10 ** digits;
+  return Math.round(n * factor) / factor;
+}
+
+function pct(numerator: number, denominator: number): number | null {
+  return denominator > 0 ? round(numerator / denominator) : null;
+}
+
+function groupByKey<T>(rows: T[], key: (r: T) => string): Map<string, T[]> {
+  const map = new Map<string, T[]>();
+  for (const r of rows) {
+    const k = key(r);
+    if (!map.has(k)) map.set(k, []);
+    map.get(k)!.push(r);
+  }
+  return map;
+}
+
+export interface ReportPoint {
+  x: number;
+  z: number;
+  pitchType: string | null;
+  pitchCall: string;
+}
+
+export interface SprayPoint {
+  bearing: number;
+  distance: number;
+  pitchType: string | null;
+  playResult: string;
+}
+
+/** Labels a plate appearance's outcome from its deciding pitch — the hand-tracked style of a coach's own scorebook, not a raw Trackman enum value. */
+function paOutcomeLabel(lastRow: { pitchCall: string; korBB: string | null; playResult: string | null; taggedHitType?: string | null }): string {
+  if (lastRow.pitchCall === "HitByPitch") return "Hit By Pitch";
+  if (lastRow.korBB === "Strikeout") return "Strikeout";
+  if (lastRow.korBB === "Walk") return "Walk";
+  if (lastRow.playResult === null) return "-";
+  if (lastRow.playResult === "Out") {
+    switch (lastRow.taggedHitType) {
+      case "GroundBall":
+        return "Ground Out";
+      case "FlyBall":
+        return "Fly Out";
+      case "LineDrive":
+        return "Line Out";
+      case "Popup":
+        return "Pop Out";
+      default:
+        return "Out";
+    }
+  }
+  if (lastRow.playResult === "HomeRun") return "Home Run";
+  if (lastRow.playResult === "FieldersChoice") return "Fielder's Choice";
+  return lastRow.playResult;
+}
+
+// ---------- Hitter report ----------
+
+export interface PASequencePitch extends ReportPoint {
+  seq: number;
+}
+
+export interface PASequence {
+  paNumber: number;
+  resultLabel: string;
+  opponentName: string | null; // opposing pitcher, "Last, First"
+  opponentHand: "L" | "R" | null;
+  pitches: PASequencePitch[];
+}
+
+export interface HitterReportStatLine {
+  pas: number;
+  pitches: number;
+  hits: number;
+  xbh: number;
+  walks: number;
+  strikeouts: number;
+  bip: number;
+  maxEv: number | null;
+  swingPct: number | null;
+  zSwingPct: number | null;
+  chasePct: number | null;
+  whiffPct: number | null;
+  strikePct: number | null;
+  ballPct: number | null;
+}
+
+export interface HitterReportData {
+  playerName: string;
+  sessionDate: Date;
+  opponentLabel: string | null;
+  statLine: HitterReportStatLine;
+  swingsByHand: { L: ReportPoint[]; R: ReportPoint[] };
+  whiffsByHand: { L: ReportPoint[]; R: ReportPoint[] };
+  spray: SprayPoint[];
+  paSequences: PASequence[];
+}
+
+function splitByPitcherHand(rows: TrackmanRow[]): { L: ReportPoint[]; R: ReportPoint[] } {
+  const L: ReportPoint[] = [];
+  const R: ReportPoint[] = [];
+  for (const r of rows) {
+    if (r.plateSide === null || r.plateHeight === null) continue;
+    const point: ReportPoint = { x: r.plateSide, z: r.plateHeight, pitchType: r.pitchType, pitchCall: r.pitchCall };
+    const hand = normalizeHand(r.pitcherThrows);
+    if (hand === "L") L.push(point);
+    else if (hand === "R") R.push(point);
+  }
+  return { L, R };
+}
+
+/** One player's rows from one session (already filtered to that player+date by the caller, same grouping importTrackmanCsv already does). */
+export function buildHitterReportData(rows: TrackmanRow[], playerName: string, sessionDate: Date, opponentLabel: string | null): HitterReportData {
+  const totalPitches = rows.length;
+  const paGroups = groupByKey(rows, paKey);
+
+  const hits = rows.filter((r) => r.playResult && ["Single", "Double", "Triple", "HomeRun"].includes(r.playResult)).length;
+  const xbh = rows.filter((r) => r.playResult && ["Double", "Triple", "HomeRun"].includes(r.playResult)).length;
+  const walks = rows.filter((r) => r.korBB === "Walk").length;
+  const strikeouts = rows.filter((r) => r.korBB === "Strikeout").length;
+  const bip = rows.filter((r) => r.pitchCall === "InPlay").length;
+  const evs = rows.filter((r) => r.pitchCall === "InPlay" && r.exitVelocity !== null).map((r) => r.exitVelocity!);
+
+  const swings = rows.filter((r) => isSwing(r.pitchCall));
+  const whiffs = swings.filter((r) => isWhiff(r.pitchCall));
+  const inZonePitches = rows.filter((r) => isInZone(r.plateSide, r.plateHeight));
+  const inZoneSwings = swings.filter((r) => isInZone(r.plateSide, r.plateHeight));
+  const outOfZonePitches = rows.filter((r) => !isInZone(r.plateSide, r.plateHeight));
+  const chases = swings.filter((r) => !isInZone(r.plateSide, r.plateHeight));
+  const strikes = rows.filter((r) => isStrike(r.pitchCall));
+
+  const statLine: HitterReportStatLine = {
+    pas: paGroups.size,
+    pitches: totalPitches,
+    hits,
+    xbh,
+    walks,
+    strikeouts,
+    bip,
+    maxEv: evs.length > 0 ? round(Math.max(...evs), 1) : null,
+    swingPct: pct(swings.length, totalPitches),
+    zSwingPct: pct(inZoneSwings.length, inZonePitches.length),
+    chasePct: pct(chases.length, outOfZonePitches.length),
+    whiffPct: pct(whiffs.length, swings.length),
+    strikePct: pct(strikes.length, totalPitches),
+    ballPct: pct(totalPitches - strikes.length, totalPitches),
+  };
+
+  const spray: SprayPoint[] = rows
+    .filter((r) => r.pitchCall === "InPlay" && r.distance !== null && r.bearing !== null)
+    .map((r) => ({ bearing: r.bearing!, distance: r.distance!, pitchType: r.pitchType, playResult: r.playResult ?? "Out" }));
+
+  const paSequences: PASequence[] = [...paGroups.entries()]
+    .map(([, paRows]) => {
+      const sorted = [...paRows].sort((a, b) => (a.pitchOfPA ?? 0) - (b.pitchOfPA ?? 0));
+      const last = sorted[sorted.length - 1];
+      return {
+        inning: last.inning ?? 0,
+        paOfInning: last.paOfInning ?? 0,
+        resultLabel: paOutcomeLabel(last),
+        opponentName: last.pitcherName,
+        opponentHand: normalizeHand(last.pitcherThrows),
+        pitches: sorted
+          .filter((r) => r.plateSide !== null && r.plateHeight !== null)
+          .map((r) => ({ x: r.plateSide!, z: r.plateHeight!, pitchType: r.pitchType, pitchCall: r.pitchCall, seq: r.pitchOfPA ?? 0 })),
+      };
+    })
+    .sort((a, b) => a.inning - b.inning || a.paOfInning - b.paOfInning)
+    .map((pa, i) => ({ ...pa, paNumber: i + 1 }));
+
+  return {
+    playerName,
+    sessionDate,
+    opponentLabel,
+    statLine,
+    swingsByHand: splitByPitcherHand(swings),
+    whiffsByHand: splitByPitcherHand(whiffs),
+    spray,
+    paSequences,
+  };
+}
+
+// ---------- Pitcher report ----------
+
+export interface PitcherReportStatLine {
+  pitches: number;
+  kPct: number | null;
+  bbPct: number | null;
+  fpsPct: number | null;
+  a3pPct: number | null;
+  looPct: number | null;
+  pre2kPct: number | null;
+}
+
+export interface PitcherReportData {
+  playerName: string;
+  sessionDate: Date;
+  opponentLabel: string | null;
+  statLine: PitcherReportStatLine;
+  pitchTypes: string[]; // most-thrown first
+  locationByPitchType: Record<string, ReportPoint[]>; // both hands combined
+  whiffsByHand: { L: ReportPoint[]; R: ReportPoint[] };
+  damageByHand: { L: ReportPoint[]; R: ReportPoint[] }; // barrels only
+}
+
+function splitByBatterHand(rows: TrackmanPitcherRow[]): { L: ReportPoint[]; R: ReportPoint[] } {
+  const L: ReportPoint[] = [];
+  const R: ReportPoint[] = [];
+  for (const r of rows) {
+    if (r.plateSide === null || r.plateHeight === null) continue;
+    const point: ReportPoint = { x: r.plateSide, z: r.plateHeight, pitchType: r.pitchType, pitchCall: r.pitchCall };
+    const hand = normalizeHand(r.batterSide);
+    if (hand === "L") L.push(point);
+    else if (hand === "R") R.push(point);
+  }
+  return { L, R };
+}
+
+/**
+ * A3P: the plate appearance either ended within its first 3 pitches, or —
+ * for a PA that went to a 4th pitch — the count entering that 4th pitch
+ * (i.e. the result of the first 3) had the pitcher ahead (more strikes than
+ * balls). LOO: of the innings this pitcher himself faced the inning's
+ * leadoff batter (paOfInning === 1 on one of his own rows — an inning a
+ * reliever enters mid-way never counts, since he never faced that inning's
+ * leadoff man), the share where that batter was actually retired. Pre2K:
+ * share of every pitch thrown — not PAs — while the count was still fewer
+ * than 2 strikes.
+ */
+export function buildPitcherReportData(
+  rows: TrackmanPitcherRow[],
+  playerName: string,
+  sessionDate: Date,
+  opponentLabel: string | null
+): PitcherReportData {
+  const totalPitches = rows.length;
+  const paGroups = groupByKey(rows, paKey);
+  const totalPAs = paGroups.size;
+
+  const strikeouts = rows.filter((r) => r.korBB === "Strikeout").length;
+  const walks = rows.filter((r) => r.korBB === "Walk").length;
+
+  let firstPitchStrikes = 0;
+  let a3pSatisfied = 0;
+  let leadoffPAs = 0;
+  let leadoffOuts = 0;
+
+  for (const paRows of paGroups.values()) {
+    const sorted = [...paRows].sort((a, b) => (a.pitchOfPA ?? 0) - (b.pitchOfPA ?? 0));
+
+    const first = sorted.find((r) => r.pitchOfPA === 1);
+    if (first && isStrike(first.pitchCall)) firstPitchStrikes++;
+
+    const maxPitch = Math.max(...sorted.map((r) => r.pitchOfPA ?? 0));
+    if (maxPitch <= 3) {
+      a3pSatisfied++;
+    } else {
+      const fourth = sorted.find((r) => r.pitchOfPA === 4);
+      if (fourth && fourth.strikes !== null && fourth.balls !== null && fourth.strikes > fourth.balls) {
+        a3pSatisfied++;
+      }
+    }
+
+    if (sorted.some((r) => r.paOfInning === 1)) {
+      leadoffPAs++;
+      const last = sorted[sorted.length - 1];
+      const retired = last.korBB === "Strikeout" || last.playResult === "Out" || last.playResult === "Sacrifice";
+      if (retired) leadoffOuts++;
+    }
+  }
+
+  const pre2kPitches = rows.filter((r) => r.strikes !== null && r.strikes < 2).length;
+
+  const statLine: PitcherReportStatLine = {
+    pitches: totalPitches,
+    kPct: pct(strikeouts, totalPAs),
+    bbPct: pct(walks, totalPAs),
+    fpsPct: pct(firstPitchStrikes, totalPAs),
+    a3pPct: pct(a3pSatisfied, totalPAs),
+    looPct: pct(leadoffOuts, leadoffPAs),
+    pre2kPct: pct(pre2kPitches, totalPitches),
+  };
+
+  const locatedRows = rows.filter((r) => r.plateSide !== null && r.plateHeight !== null);
+  const byPitchType = groupByKey(locatedRows, (r) => r.pitchType ?? "Unknown");
+  const pitchTypes = [...byPitchType.entries()].sort((a, b) => b[1].length - a[1].length).map(([type]) => type);
+  const locationByPitchType: Record<string, ReportPoint[]> = {};
+  for (const [type, typeRows] of byPitchType) {
+    locationByPitchType[type] = typeRows.map((r) => ({ x: r.plateSide!, z: r.plateHeight!, pitchType: r.pitchType, pitchCall: r.pitchCall }));
+  }
+
+  const whiffRows = locatedRows.filter((r) => isWhiff(r.pitchCall));
+  const barrelRows = locatedRows.filter((r) => r.pitchCall === "InPlay" && isBarrel(r.exitVelocity, r.launchAngle));
+
+  return {
+    playerName,
+    sessionDate,
+    opponentLabel,
+    statLine,
+    pitchTypes,
+    locationByPitchType,
+    whiffsByHand: splitByBatterHand(whiffRows),
+    damageByHand: splitByBatterHand(barrelRows),
+  };
+}

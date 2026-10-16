@@ -16,6 +16,8 @@ import {
   TrackmanPitcherRow,
   TrackmanRow,
 } from "@/lib/trackman";
+import { buildHitterReportData, buildPitcherReportData } from "@/lib/gameReports";
+import { generateHitterReportPdf, generatePitcherReportPdf } from "@/lib/pdf/generateReportPdf";
 
 function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
   const map = new Map<string, T[]>();
@@ -47,6 +49,7 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
   const matchedPlayers = new Set<string>();
   const createdPlayers = new Set<string>();
   let warnings = 0;
+  let reportErrors = 0;
 
   try {
     const byBatter = groupBy(hitterRows, (r) => r.batterId);
@@ -111,6 +114,21 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
             data: { playerId: player.id, importBatchId: batch.id, sessionDate, opponentLabel, ...batTracking },
           });
         }
+
+        // A report-rendering bug shouldn't take the whole upload down with
+        // it — the stats above are the import's actual job; the report is
+        // new and generated best-effort, same spirit as the warnings
+        // counter for unlocated rows.
+        try {
+          const reportData = buildHitterReportData(dateRows, label, sessionDate, opponentLabel);
+          const pdf = await generateHitterReportPdf(reportData);
+          await prisma.gameReport.create({
+            data: { playerId: player.id, importBatchId: batch.id, sessionDate, opponentLabel, role: "hitting", pdf },
+          });
+        } catch (err) {
+          console.error(`Hitter report generation failed for ${label} on ${dateStr}:`, err);
+          reportErrors++;
+        }
       }
     }
 
@@ -165,6 +183,17 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
             data: { playerId: player.id, importBatchId: batch.id, sessionDate, opponentLabel, ...metrics },
           });
         }
+
+        try {
+          const reportData = buildPitcherReportData(dateRows, label, sessionDate, opponentLabel);
+          const pdf = await generatePitcherReportPdf(reportData);
+          await prisma.gameReport.create({
+            data: { playerId: player.id, importBatchId: batch.id, sessionDate, opponentLabel, role: "pitching", pdf },
+          });
+        } catch (err) {
+          console.error(`Pitcher report generation failed for ${label} on ${dateStr}:`, err);
+          reportErrors++;
+        }
       }
     }
   } catch (err) {
@@ -172,7 +201,7 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
     throw err;
   }
 
-  if (warnings > 0) {
+  if (warnings > 0 || reportErrors > 0) {
     await prisma.importBatch.update({ where: { id: batch.id }, data: { status: "processed_with_warnings" } });
   }
 
@@ -180,6 +209,7 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
     batchId: batch.id,
     rowCount: hitterRows.length + pitcherRows.length,
     warnings,
+    reportErrors,
     playersMatched: [...matchedPlayers],
     playersCreated: [...createdPlayers],
   };

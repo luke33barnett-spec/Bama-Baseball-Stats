@@ -56,6 +56,15 @@ export function normalizePitchType(raw: string | null): string | null {
   return PITCH_TYPE_CANONICAL[normalizeKey(trimmed)] ?? trimmed;
 }
 
+/** Normalizes Trackman's "Left"/"Right" (or "L"/"R") to a single letter for filtering. */
+export function normalizeHand(raw: string | null | undefined): "L" | "R" | null {
+  if (!raw) return null;
+  const c = raw.trim().toUpperCase();
+  if (c.startsWith("L")) return "L";
+  if (c.startsWith("R")) return "R";
+  return null;
+}
+
 export interface TrackmanRow {
   date: string;
   batterId: string;
@@ -72,12 +81,29 @@ export interface TrackmanRow {
   horizontalAttackAngle: number | null;
   pitcherThrows: string | null; // "Left" / "Right" — the opposing pitcher's handedness
   pitcherTeam: string; // opposing team code, or OUR_TEAM_CODE on an intrasquad row
+  pitcherName: string | null; // "Last, First" — the opposing pitcher faced this pitch
+  korBB: string | null; // "Strikeout" / "Walk", set only on the pitch that ended the PA that way
+  taggedHitType: string | null; // "GroundBall" / "FlyBall" / "LineDrive" / "Popup", set only on a ball in play
+  balls: number | null; // count entering this pitch
+  strikes: number | null; // count entering this pitch
+  pitchOfPA: number | null;
+  paOfInning: number | null;
+  inning: number | null;
+  topBottom: string | null; // "Top" / "Bottom"
+  outs: number | null; // outs entering this pitch
+  distance: number | null; // batted-ball carry distance, feet
+  bearing: number | null; // batted-ball spray angle, degrees (0 = straight to center)
 }
 
 function num(raw: string | undefined): number | null {
   if (!raw) return null;
   const n = Number(raw);
   return Number.isFinite(n) ? n : null;
+}
+
+/** A plate appearance's identity within one session: unique per inning/half-inning/PA-of-inning, stable across every pitch in that PA regardless of pitcher. */
+export function paKey(row: { inning: number | null; topBottom: string | null; paOfInning: number | null }): string {
+  return `${row.inning ?? "?"}-${row.topBottom ?? "?"}-${row.paOfInning ?? "?"}`;
 }
 
 export function parseTrackmanRow(record: Record<string, string>): TrackmanRow | null {
@@ -108,6 +134,18 @@ export function parseTrackmanRow(record: Record<string, string>): TrackmanRow | 
     horizontalAttackAngle: num(record["horizontalattackangle"]),
     pitcherThrows: record["pitcherthrows"] || null,
     pitcherTeam: record["pitcherteam"] || OUR_TEAM_CODE,
+    pitcherName: record["pitcher"] || null,
+    korBB: record["korbb"] && record["korbb"] !== "Undefined" ? record["korbb"] : null,
+    taggedHitType: record["taggedhittype"] && record["taggedhittype"] !== "Undefined" ? record["taggedhittype"] : null,
+    balls: num(record["balls"]),
+    strikes: num(record["strikes"]),
+    pitchOfPA: num(record["pitchofpa"]),
+    paOfInning: num(record["paofinning"]),
+    inning: num(record["inning"]),
+    topBottom: record["top/bottom"] || null,
+    outs: num(record["outs"]),
+    distance: num(record["distance"]),
+    bearing: num(record["bearing"]),
   };
 }
 
@@ -285,7 +323,16 @@ export interface TrackmanPitcherRow {
   extension: number | null;
   vaa: number | null;
   exitVelocity: number | null;
+  launchAngle: number | null;
   batterTeam: string; // opposing team code, or OUR_TEAM_CODE on an intrasquad row
+  korBB: string | null; // "Strikeout" / "Walk", set only on the pitch that ended the PA that way
+  balls: number | null; // count entering this pitch
+  strikes: number | null; // count entering this pitch
+  pitchOfPA: number | null;
+  paOfInning: number | null;
+  inning: number | null;
+  topBottom: string | null; // "Top" / "Bottom"
+  outs: number | null; // outs entering this pitch
 }
 
 export function parseTrackmanPitcherRow(record: Record<string, string>): TrackmanPitcherRow | null {
@@ -318,7 +365,16 @@ export function parseTrackmanPitcherRow(record: Record<string, string>): Trackma
     extension: num(record["extension"]),
     vaa: num(record["vertapprangle"]),
     exitVelocity: num(record["exitspeed"]),
+    launchAngle: num(record["angle"]),
     batterTeam: record["batterteam"] || OUR_TEAM_CODE,
+    korBB: record["korbb"] && record["korbb"] !== "Undefined" ? record["korbb"] : null,
+    balls: num(record["balls"]),
+    strikes: num(record["strikes"]),
+    pitchOfPA: num(record["pitchofpa"]),
+    paOfInning: num(record["paofinning"]),
+    inning: num(record["inning"]),
+    topBottom: record["top/bottom"] || null,
+    outs: num(record["outs"]),
   };
 }
 

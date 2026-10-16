@@ -5,6 +5,7 @@ import CsvUploadForm from "@/components/CsvUploadForm";
 import ImportRosterButton from "@/components/ImportRosterButton";
 import RosterCleanupPanel from "@/components/RosterCleanupPanel";
 import DeleteUploadButton from "@/components/DeleteUploadButton";
+import SortablePlayersTable from "@/components/SortablePlayersTable";
 import { ROSTER_2026 } from "@/lib/roster2026";
 
 const DATA_TYPE_LABEL: Record<string, string> = {
@@ -48,45 +49,7 @@ export default async function PlayersPage() {
 
       <div className="card card-section">
         <div className="table-wrap">
-          <table className="stats-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Name</th>
-                <th>Class</th>
-                <th>Position</th>
-                <th>Login ID</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {players.map((p) => (
-                <tr key={p.id}>
-                  <td>{p.jerseyNumber ?? "-"}</td>
-                  <td>
-                    <Link href={`/admin/players/${p.id}`} style={{ color: "var(--crimson)", fontWeight: 600 }}>
-                      {p.firstName} {p.lastName}
-                    </Link>
-                  </td>
-                  <td>{p.classYear ?? "-"}</td>
-                  <td>{p.position ?? "-"}</td>
-                  <td className="muted">{p.loginIdentifier}</td>
-                  <td>
-                    <span className={`badge ${p.active ? "badge-active" : "badge-inactive"}`}>
-                      {p.active ? "Active" : "Inactive"}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-              {players.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="empty-cell">
-                    No players yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+          <SortablePlayersTable players={players} />
         </div>
       </div>
 

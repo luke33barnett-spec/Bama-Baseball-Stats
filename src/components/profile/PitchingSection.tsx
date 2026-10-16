@@ -4,7 +4,8 @@ import { PitchingGameEntry, PitcherPitchTypeSession, PitcherPitchEvent } from "@
 import { computeManualPitchingRates, outsToInnings } from "@/lib/pitchingStats";
 import { addPitchingGameEntry } from "@/app/admin/players/[id]/actions";
 import { HeatMapPoint } from "@/components/HeatMap";
-import { fmt, fmtPct, fmtDate, groupBy, normalizeHand } from "@/components/profile/shared";
+import { fmt, fmtPct, fmtDate, groupBy } from "@/components/profile/shared";
+import { normalizeHand } from "@/lib/trackman";
 import { PitchingGameEntryForm } from "@/components/profile/PitchingGameEntryForm";
 import { PitchingGameEntryRow } from "@/components/profile/PitchingGameEntryRow";
 import { SessionAverageTable } from "@/components/profile/SessionAverageTable";

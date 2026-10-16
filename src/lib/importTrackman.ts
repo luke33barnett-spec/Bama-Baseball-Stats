@@ -16,7 +16,7 @@ import {
   TrackmanPitcherRow,
   TrackmanRow,
 } from "@/lib/trackman";
-import { buildHitterReportData, buildPitcherReportData } from "@/lib/gameReports";
+import { buildHitterReportData, buildPitcherReportData, PitcherSeasonRow } from "@/lib/gameReports";
 import { generateHitterReportPdf, generatePitcherReportPdf } from "@/lib/pdf/generateReportPdf";
 
 function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
@@ -173,6 +173,13 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
               isChase: isSwing(r.pitchCall) && !isInZone(r.plateSide, r.plateHeight),
               isInZone: isInZone(r.plateSide, r.plateHeight),
               isStrike: isStrike(r.pitchCall),
+              inducedVertBreak: r.inducedVertBreak,
+              horzBreak: r.horzBreak,
+              releaseHeight: r.releaseHeight,
+              extension: r.extension,
+              vaa: r.vaa,
+              tiltDegrees: r.tiltDegrees,
+              launchAngle: r.launchAngle,
             })),
           });
         }
@@ -185,7 +192,51 @@ export async function importTrackmanCsv(params: { filename: string; csvText: str
         }
 
         try {
-          const reportData = buildPitcherReportData(dateRows, label, sessionDate, opponentLabel);
+          // "Season to date" is everything this pitcher has thrown with a
+          // session date on or before this one — filtered by date, not by
+          // what's already been imported, so a CSV uploaded out of order
+          // only ever affects reports on or after its own date, never ones
+          // before it. This session's own rows (just inserted above) are
+          // included, by design: season-to-date includes today's game.
+          const seasonEvents = await prisma.pitcherPitchEvent.findMany({
+            where: { playerId: player.id, sessionDate: { lte: sessionDate } },
+            select: {
+              pitchType: true,
+              pitchCall: true,
+              plateX: true,
+              plateZ: true,
+              batterSide: true,
+              velocity: true,
+              spinRate: true,
+              inducedVertBreak: true,
+              horzBreak: true,
+              releaseHeight: true,
+              extension: true,
+              vaa: true,
+              tiltDegrees: true,
+              exitVelocity: true,
+              launchAngle: true,
+            },
+          });
+          const seasonRows: PitcherSeasonRow[] = seasonEvents.map((e) => ({
+            pitchType: e.pitchType,
+            pitchCall: e.pitchCall ?? "",
+            plateSide: e.plateX,
+            plateHeight: e.plateZ,
+            batterSide: e.batterSide,
+            velocity: e.velocity,
+            spinRate: e.spinRate,
+            inducedVertBreak: e.inducedVertBreak,
+            horzBreak: e.horzBreak,
+            releaseHeight: e.releaseHeight,
+            extension: e.extension,
+            vaa: e.vaa,
+            tiltDegrees: e.tiltDegrees,
+            exitVelocity: e.exitVelocity,
+            launchAngle: e.launchAngle,
+          }));
+
+          const reportData = buildPitcherReportData(dateRows, seasonRows, label, sessionDate, opponentLabel);
           const pdf = await generatePitcherReportPdf(reportData);
           await prisma.gameReport.create({
             data: { playerId: player.id, importBatchId: batch.id, sessionDate, opponentLabel, role: "pitching", pdf },

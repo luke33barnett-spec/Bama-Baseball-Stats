@@ -65,6 +65,45 @@ export function normalizeHand(raw: string | null | undefined): "L" | "R" | null 
   return null;
 }
 
+/**
+ * Trackman exports spin-axis Tilt as a clock-face string ("1:15", "10:30"),
+ * not a plain number — confirmed directly from a real export, not assumed.
+ * Averaging it needs a circular mean (12:00 and 11:55 are 5 minutes apart,
+ * not 715 minutes), so it's carried as degrees (12:00 = 0°, clockwise)
+ * through storage/aggregation and only formatted back to clock notation for
+ * display.
+ */
+export function parseTiltToDegrees(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const match = raw.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  const hour = Number(match[1]) % 12;
+  const minute = Number(match[2]);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute) || minute < 0 || minute > 59) return null;
+  return (hour + minute / 60) * 30; // 360deg / 12h
+}
+
+/** Circular mean of one or more tilt angles (degrees, 12:00 = 0deg) — the vector-sum method, immune to the 360/0 wraparound a plain average would get wrong. */
+export function circularMeanTiltDegrees(degreesList: number[]): number | null {
+  const values = degreesList.filter((d) => Number.isFinite(d));
+  if (values.length === 0) return null;
+  const sumSin = values.reduce((s, d) => s + Math.sin((d * Math.PI) / 180), 0);
+  const sumCos = values.reduce((s, d) => s + Math.cos((d * Math.PI) / 180), 0);
+  const meanRad = Math.atan2(sumSin / values.length, sumCos / values.length);
+  const meanDeg = (meanRad * 180) / Math.PI;
+  return meanDeg < 0 ? meanDeg + 360 : meanDeg;
+}
+
+/** Degrees (12:00 = 0deg) back to a clock-face display string, e.g. 45 -> "1:30". */
+export function formatTiltDegrees(degrees: number | null): string | null {
+  if (degrees === null) return null;
+  const totalMinutes = Math.round((degrees / 30) * 60) % 720;
+  const normalized = totalMinutes < 0 ? totalMinutes + 720 : totalMinutes;
+  const hour = Math.floor(normalized / 60) || 12;
+  const minute = normalized % 60;
+  return `${hour}:${String(minute).padStart(2, "0")}`;
+}
+
 export interface TrackmanRow {
   date: string;
   batterId: string;
@@ -322,6 +361,7 @@ export interface TrackmanPitcherRow {
   releaseHeight: number | null;
   extension: number | null;
   vaa: number | null;
+  tiltDegrees: number | null;
   exitVelocity: number | null;
   launchAngle: number | null;
   batterTeam: string; // opposing team code, or OUR_TEAM_CODE on an intrasquad row
@@ -364,6 +404,7 @@ export function parseTrackmanPitcherRow(record: Record<string, string>): Trackma
     releaseHeight: num(record["relheight"]),
     extension: num(record["extension"]),
     vaa: num(record["vertapprangle"]),
+    tiltDegrees: parseTiltToDegrees(record["tilt"]),
     exitVelocity: num(record["exitspeed"]),
     launchAngle: num(record["angle"]),
     batterTeam: record["batterteam"] || OUR_TEAM_CODE,

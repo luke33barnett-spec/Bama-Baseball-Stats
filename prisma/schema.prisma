@@ -367,6 +367,23 @@ model PitcherPitchEvent {
   isInZone      Boolean @default(false) @map("is_in_zone")
   isStrike      Boolean @default(false) @map("is_strike")
 
+  // Raw per-pitch metrics, added for Post Game Report's "Season to date"
+  // columns — those need to re-aggregate across every past session for this
+  // pitcher, which only works if the raw numbers are still here to
+  // aggregate; PitcherPitchTypeSession only stores one already-averaged row
+  // per session, which can't be re-averaged correctly (sessions with
+  // different pitch counts would get equal weight). tiltDegrees is
+  // Tilt (a "1:15" clock-face string in the CSV) converted to degrees at
+  // import time — see parseTiltToDegrees/circularMeanTiltDegrees in
+  // src/lib/trackman.ts for why a plain average would be wrong here.
+  inducedVertBreak Float? @map("induced_vert_break")
+  horzBreak        Float? @map("horz_break")
+  releaseHeight    Float? @map("release_height")
+  extension        Float? @map("extension")
+  vaa              Float? @map("vaa")
+  tiltDegrees      Float? @map("tilt_degrees")
+  launchAngle      Float? @map("launch_angle")
+
   @@index([playerId])
   @@map("pitcher_pitch_events")
 }

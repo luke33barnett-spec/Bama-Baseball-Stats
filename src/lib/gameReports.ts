@@ -4,7 +4,19 @@
  * the import pipeline already parses — nothing here is persisted; it's
  * recomputed fresh at import time and handed straight to the PDF renderer.
  */
-import { TrackmanPitcherRow, TrackmanRow, isBarrel, isInZone, isStrike, isSwing, isWhiff, normalizeHand, paKey } from "@/lib/trackman";
+import {
+  TrackmanPitcherRow,
+  TrackmanRow,
+  circularMeanTiltDegrees,
+  formatTiltDegrees,
+  isBarrel,
+  isInZone,
+  isStrike,
+  isSwing,
+  isWhiff,
+  normalizeHand,
+  paKey,
+} from "@/lib/trackman";
 
 function round(n: number, digits = 3): number {
   const factor = 10 ** digits;
@@ -13,6 +25,11 @@ function round(n: number, digits = 3): number {
 
 function pct(numerator: number, denominator: number): number | null {
   return denominator > 0 ? round(numerator / denominator) : null;
+}
+
+function avg(values: number[], digits = 1): number | null {
+  if (values.length === 0) return null;
+  return round(values.reduce((a, b) => a + b, 0) / values.length, digits);
 }
 
 function groupByKey<T>(rows: T[], key: (r: T) => string): Map<string, T[]> {
@@ -190,6 +207,77 @@ export function buildHitterReportData(rows: TrackmanRow[], playerName: string, s
   };
 }
 
+// ---------- Pitch-type metrics (shared by current/season) ----------
+
+/**
+ * The minimal shape computePitchTypeStatlines needs — satisfied directly by
+ * TrackmanPitcherRow (this session, in memory) and by a Prisma
+ * PitcherPitchEvent row (season to date, from the DB), so the exact same
+ * aggregation runs for both and "Current" vs "Season" is apples-to-apples.
+ */
+export interface PitchMetricRow {
+  pitchType: string | null;
+  pitchCall: string;
+  plateSide: number | null;
+  plateHeight: number | null;
+  velocity: number | null;
+  spinRate: number | null;
+  inducedVertBreak: number | null;
+  horzBreak: number | null;
+  releaseHeight: number | null;
+  extension: number | null;
+  vaa: number | null;
+  tiltDegrees: number | null;
+}
+
+export interface PitchTypeStatline {
+  pitchType: string;
+  pitches: number;
+  usagePct: number;
+  velocityAvg: number | null;
+  spinRateAvg: number | null;
+  inducedVertBreakAvg: number | null;
+  horzBreakAvg: number | null;
+  releaseHeightAvg: number | null;
+  extensionAvg: number | null;
+  tiltAvg: string | null;
+  vaaAvg: number | null;
+  zonePct: number | null;
+  whiffPct: number | null;
+}
+
+/** Per-pitch-type averages over whatever row set is handed in — the caller decides whether that's "this session" or "every session through this date" (season to date). */
+export function computePitchTypeStatlines(rows: PitchMetricRow[]): Map<string, PitchTypeStatline> {
+  const totalPitches = rows.length;
+  const byType = groupByKey(rows, (r) => r.pitchType ?? "Unknown");
+  const result = new Map<string, PitchTypeStatline>();
+
+  for (const [pitchType, typeRows] of byType) {
+    const swings = typeRows.filter((r) => isSwing(r.pitchCall));
+    const whiffs = swings.filter((r) => isWhiff(r.pitchCall));
+    const inZone = typeRows.filter((r) => isInZone(r.plateSide, r.plateHeight));
+    const tiltValues = typeRows.filter((r) => r.tiltDegrees !== null).map((r) => r.tiltDegrees!);
+
+    result.set(pitchType, {
+      pitchType,
+      pitches: typeRows.length,
+      usagePct: round(typeRows.length / totalPitches),
+      velocityAvg: avg(typeRows.filter((r) => r.velocity !== null).map((r) => r.velocity!)),
+      spinRateAvg: avg(typeRows.filter((r) => r.spinRate !== null).map((r) => r.spinRate!), 0),
+      inducedVertBreakAvg: avg(typeRows.filter((r) => r.inducedVertBreak !== null).map((r) => r.inducedVertBreak!)),
+      horzBreakAvg: avg(typeRows.filter((r) => r.horzBreak !== null).map((r) => r.horzBreak!)),
+      releaseHeightAvg: avg(typeRows.filter((r) => r.releaseHeight !== null).map((r) => r.releaseHeight!)),
+      extensionAvg: avg(typeRows.filter((r) => r.extension !== null).map((r) => r.extension!)),
+      tiltAvg: formatTiltDegrees(circularMeanTiltDegrees(tiltValues)),
+      vaaAvg: avg(typeRows.filter((r) => r.vaa !== null).map((r) => r.vaa!)),
+      zonePct: round(inZone.length / typeRows.length),
+      whiffPct: swings.length > 0 ? round(whiffs.length / swings.length) : null,
+    });
+  }
+
+  return result;
+}
+
 // ---------- Pitcher report ----------
 
 export interface PitcherReportStatLine {
@@ -202,18 +290,55 @@ export interface PitcherReportStatLine {
   pre2kPct: number | null;
 }
 
+export interface PitchTypeComparison {
+  pitchType: string;
+  current: PitchTypeStatline;
+  /** null only if this pitch type somehow has zero season rows despite having current rows — shouldn't happen since current is always a subset of season, but the report renders "-" rather than crash if it ever does (e.g. a gap in historical data). */
+  season: PitchTypeStatline | null;
+}
+
 export interface PitcherReportData {
   playerName: string;
   sessionDate: Date;
   opponentLabel: string | null;
   statLine: PitcherReportStatLine;
-  pitchTypes: string[]; // most-thrown first
-  locationByPitchType: Record<string, ReportPoint[]>; // both hands combined
-  whiffsByHand: { L: ReportPoint[]; R: ReportPoint[] };
-  damageByHand: { L: ReportPoint[]; R: ReportPoint[] }; // barrels only
+  pitchTypeComparison: PitchTypeComparison[]; // most-thrown-today first
+  locationCurrentByPitchType: Record<string, ReportPoint[]>; // both hands combined
+  locationSeasonByPitchType: Record<string, ReportPoint[]>;
+  whiffsCurrentByHand: { L: ReportPoint[]; R: ReportPoint[] };
+  whiffsSeasonByHand: { L: ReportPoint[]; R: ReportPoint[] };
+  damageCurrentByHand: { L: ReportPoint[]; R: ReportPoint[] }; // barrels only
+  damageSeasonByHand: { L: ReportPoint[]; R: ReportPoint[] };
 }
 
-function splitByBatterHand(rows: TrackmanPitcherRow[]): { L: ReportPoint[]; R: ReportPoint[] } {
+/** The shape a season-to-date query needs to come back as — DB field names (plateX/plateZ) mapped to the same plateSide/plateHeight/pitchCall-as-string shape TrackmanPitcherRow uses, so both current and season rows satisfy the same PitchMetricRow interface. The caller (importTrackman.ts) does this mapping from its Prisma query; this file stays DB-agnostic. */
+export interface PitcherSeasonRow {
+  pitchType: string | null;
+  pitchCall: string;
+  plateSide: number;
+  plateHeight: number;
+  batterSide: string | null;
+  velocity: number | null;
+  spinRate: number | null;
+  inducedVertBreak: number | null;
+  horzBreak: number | null;
+  releaseHeight: number | null;
+  extension: number | null;
+  vaa: number | null;
+  tiltDegrees: number | null;
+  exitVelocity: number | null;
+  launchAngle: number | null;
+}
+
+interface LocatedPitchRow {
+  plateSide: number | null;
+  plateHeight: number | null;
+  pitchType: string | null;
+  pitchCall: string;
+  batterSide: string | null;
+}
+
+function splitByBatterHand(rows: LocatedPitchRow[]): { L: ReportPoint[]; R: ReportPoint[] } {
   const L: ReportPoint[] = [];
   const R: ReportPoint[] = [];
   for (const r of rows) {
@@ -239,6 +364,7 @@ function splitByBatterHand(rows: TrackmanPitcherRow[]): { L: ReportPoint[]; R: R
  */
 export function buildPitcherReportData(
   rows: TrackmanPitcherRow[],
+  seasonRows: PitcherSeasonRow[],
   playerName: string,
   sessionDate: Date,
   opponentLabel: string | null
@@ -293,23 +419,46 @@ export function buildPitcherReportData(
 
   const locatedRows = rows.filter((r) => r.plateSide !== null && r.plateHeight !== null);
   const byPitchType = groupByKey(locatedRows, (r) => r.pitchType ?? "Unknown");
-  const pitchTypes = [...byPitchType.entries()].sort((a, b) => b[1].length - a[1].length).map(([type]) => type);
-  const locationByPitchType: Record<string, ReportPoint[]> = {};
-  for (const [type, typeRows] of byPitchType) {
-    locationByPitchType[type] = typeRows.map((r) => ({ x: r.plateSide!, z: r.plateHeight!, pitchType: r.pitchType, pitchCall: r.pitchCall }));
+  // Today's repertoire only — a pitch type in this pitcher's season data that
+  // wasn't thrown today doesn't get a row; this is a report about today's
+  // outing with season context layered in, not a full repertoire inventory.
+  const todaysPitchTypes = [...byPitchType.entries()].sort((a, b) => b[1].length - a[1].length).map(([type]) => type);
+
+  const currentStatlines = computePitchTypeStatlines(rows);
+  const seasonStatlines = computePitchTypeStatlines(seasonRows);
+  const pitchTypeComparison: PitchTypeComparison[] = todaysPitchTypes.map((pitchType) => ({
+    pitchType,
+    current: currentStatlines.get(pitchType)!,
+    season: seasonStatlines.get(pitchType) ?? null,
+  }));
+
+  const locationCurrentByPitchType: Record<string, ReportPoint[]> = {};
+  const locationSeasonByPitchType: Record<string, ReportPoint[]> = {};
+  for (const type of todaysPitchTypes) {
+    locationCurrentByPitchType[type] = byPitchType
+      .get(type)!
+      .map((r) => ({ x: r.plateSide!, z: r.plateHeight!, pitchType: r.pitchType, pitchCall: r.pitchCall }));
+    locationSeasonByPitchType[type] = seasonRows
+      .filter((r) => (r.pitchType ?? "Unknown") === type)
+      .map((r) => ({ x: r.plateSide, z: r.plateHeight, pitchType: r.pitchType, pitchCall: r.pitchCall }));
   }
 
-  const whiffRows = locatedRows.filter((r) => isWhiff(r.pitchCall));
-  const barrelRows = locatedRows.filter((r) => r.pitchCall === "InPlay" && isBarrel(r.exitVelocity, r.launchAngle));
+  const whiffRowsCurrent = locatedRows.filter((r) => isWhiff(r.pitchCall));
+  const barrelRowsCurrent = locatedRows.filter((r) => r.pitchCall === "InPlay" && isBarrel(r.exitVelocity, r.launchAngle));
+  const whiffRowsSeason = seasonRows.filter((r) => isWhiff(r.pitchCall));
+  const barrelRowsSeason = seasonRows.filter((r) => r.pitchCall === "InPlay" && isBarrel(r.exitVelocity, r.launchAngle));
 
   return {
     playerName,
     sessionDate,
     opponentLabel,
     statLine,
-    pitchTypes,
-    locationByPitchType,
-    whiffsByHand: splitByBatterHand(whiffRows),
-    damageByHand: splitByBatterHand(barrelRows),
+    pitchTypeComparison,
+    locationCurrentByPitchType,
+    locationSeasonByPitchType,
+    whiffsCurrentByHand: splitByBatterHand(whiffRowsCurrent),
+    whiffsSeasonByHand: splitByBatterHand(whiffRowsSeason),
+    damageCurrentByHand: splitByBatterHand(barrelRowsCurrent),
+    damageSeasonByHand: splitByBatterHand(barrelRowsSeason),
   };
 }

@@ -40,8 +40,11 @@ const LOCATION_ROW_GAP = 10; // vertical gap between wrapped rows of groups
 // header, both section headings, and the legend. Calibrated against the
 // actual rendered PDF (not hand-derived from react-pdf's font metrics,
 // which aren't precisely known ahead of time) — verify against a real
-// render again if this page's text content changes.
-const PAGE2_CHROME_HEIGHT = 125;
+// render again if this page's text content changes. Includes a real safety
+// margin, not just a bare fit: an earlier estimate here left only ~2pt of
+// slack before the Legend's own height, which overflowed it onto a third
+// page for some real pitchers' data.
+const PAGE2_CHROME_HEIGHT = 125 + 40;
 
 // Whiffs & Damage (page 2) — this section already spans the page's full
 // width (it's not sharing a row with anything), so its box size is driven

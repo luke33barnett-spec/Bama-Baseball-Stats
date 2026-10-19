@@ -37,7 +37,9 @@ const TOP_BOX_ROW_HEIGHT = 11 /* label line */ + TOP_BOX_H + 4; /* row's own mar
 // Fixed vertical chrome before the PA grid — header, stat line table, and
 // legend. Calibrated against the actual rendered PDF (not hand-derived from
 // react-pdf's font metrics, which aren't precisely known ahead of time).
-const PAGE_CHROME_HEIGHT = 125;
+// Includes a real safety margin: the analogous pitcher-report estimate left
+// only ~2pt of slack and overflowed onto an extra page for some real data.
+const PAGE_CHROME_HEIGHT = 125 + 40;
 
 const PA_GAP = 8;
 const PA_ROW_GAP = 8; // vertical gap between wrapped PA rows

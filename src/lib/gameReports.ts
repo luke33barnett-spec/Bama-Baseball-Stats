@@ -42,6 +42,19 @@ function groupByKey<T>(rows: T[], key: (r: T) => string): Map<string, T[]> {
   return map;
 }
 
+/** The pitching coach's standard order, regardless of usage — a report always lists whichever of these a pitcher threw in this fixed order, not sorted by how often each was thrown. */
+const PITCH_TYPE_ORDER = ["Fastball", "Sinker", "Cutter", "Slider", "Curveball", "Changeup", "Splitter"];
+
+/** Known types in PITCH_TYPE_ORDER first (in that order), anything else after, alphabetically. */
+function comparePitchTypeOrder(a: string, b: string): number {
+  const ai = PITCH_TYPE_ORDER.indexOf(a);
+  const bi = PITCH_TYPE_ORDER.indexOf(b);
+  if (ai !== -1 && bi !== -1) return ai - bi;
+  if (ai !== -1) return -1;
+  if (bi !== -1) return 1;
+  return a.localeCompare(b);
+}
+
 export interface ReportPoint {
   x: number;
   z: number;
@@ -422,7 +435,9 @@ export function buildPitcherReportData(
   // Today's repertoire only — a pitch type in this pitcher's season data that
   // wasn't thrown today doesn't get a row; this is a report about today's
   // outing with season context layered in, not a full repertoire inventory.
-  const todaysPitchTypes = [...byPitchType.entries()].sort((a, b) => b[1].length - a[1].length).map(([type]) => type);
+  // Always in the coach's standard order (comparePitchTypeOrder), not by
+  // how often each was thrown.
+  const todaysPitchTypes = [...byPitchType.keys()].sort(comparePitchTypeOrder);
 
   const currentStatlines = computePitchTypeStatlines(rows);
   const seasonStatlines = computePitchTypeStatlines(seasonRows);

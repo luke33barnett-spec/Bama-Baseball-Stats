@@ -5,6 +5,7 @@ import { BORDER, CRIMSON_TINT, pitchTypeColor } from "@/lib/pdf/reportStyles";
 const LABEL_COL = 52;
 const ROLE_COL = 42;
 const METRIC_COL = 54;
+const ROW_BORDER = "#e3dcd9"; // lighter than the pitch-type band divider (BORDER), for the Current/Season/Diff sub-row lines
 
 interface Metric {
   key: keyof PitchTypeStatline;
@@ -48,64 +49,93 @@ function fmtDiff(current: PitchTypeStatline | null, season: PitchTypeStatline | 
   return d > 0 ? `+${formatted}` : formatted;
 }
 
-function Cell({ width, children, bold = false }: { width: number; children: React.ReactNode; bold?: boolean }) {
+function HeaderCell({ width, children, last = false }: { width: number; children: React.ReactNode; last?: boolean }) {
   return (
-    <View style={{ width, paddingVertical: 2, justifyContent: "center" }}>
+    <View style={{ width, borderRightWidth: last ? 0 : 0.5, borderRightColor: "#555" }}>
+      <Text style={{ fontSize: 6.5, color: "white", fontWeight: 700, textAlign: "center", paddingVertical: 2 }}>{children}</Text>
+    </View>
+  );
+}
+
+function DataCell({ width, children, bold = false, last = false }: { width: number; children: React.ReactNode; bold?: boolean; last?: boolean }) {
+  return (
+    <View style={{ width, paddingVertical: 2.5, borderRightWidth: last ? 0 : 0.5, borderRightColor: BORDER }}>
       <Text style={{ fontSize: 6.5, fontWeight: bold ? 700 : 400, textAlign: "center" }}>{children}</Text>
     </View>
   );
 }
 
-/** The restored per-pitch-type Current/Season/Difference table — one banded block per pitch type, matching the original Post Game Pitcher report's structure. */
+type SubRowKind = "current" | "season" | "diff";
+
+function cellsForRow(kind: SubRowKind, comparison: PitchTypeComparison): string[] {
+  if (kind === "diff") return METRICS.map((m) => fmtDiff(comparison.current, comparison.season, m));
+  const statline = kind === "current" ? comparison.current : comparison.season;
+  return METRICS.map((m) => fmtValue(statline, m));
+}
+
+/** One Current/Season/Diff sub-row, spanning the pitch-type label + role label + every metric column, with a full-width line below (except the last sub-row, whose line comes from the next pitch type's own band border). */
+function SubRow({
+  kind,
+  label,
+  pitchLabel,
+  comparison,
+  showBottomBorder,
+}: {
+  kind: SubRowKind;
+  label: string;
+  pitchLabel: React.ReactNode | null;
+  comparison: PitchTypeComparison;
+  showBottomBorder: boolean;
+}) {
+  const cells = cellsForRow(kind, comparison);
+
+  return (
+    <View style={{ flexDirection: "row", borderBottomWidth: showBottomBorder ? 0.5 : 0, borderBottomColor: ROW_BORDER }}>
+      <View style={{ width: LABEL_COL, justifyContent: "center", borderRightWidth: 0.5, borderRightColor: BORDER, paddingLeft: 2 }}>
+        {pitchLabel}
+      </View>
+      <View style={{ width: ROLE_COL, justifyContent: "center", borderRightWidth: 0.5, borderRightColor: BORDER }}>
+        <Text style={{ fontSize: 6, textAlign: "center" }}>{label}</Text>
+      </View>
+      {METRICS.map((m, i) => (
+        <DataCell key={m.key} width={METRIC_COL} bold={kind === "diff"} last={i === METRICS.length - 1}>
+          {cells[i]}
+        </DataCell>
+      ))}
+    </View>
+  );
+}
+
+/** The restored per-pitch-type Current/Season/Difference table — one banded block per pitch type, matching the original Post Game Pitcher report's structure. Grid lines throughout: a line under every Current/Season/Diff row, and column dividers between every metric, so a dense table of numbers stays easy to track across. */
 export function PitchTypeTable({ comparisons }: { comparisons: PitchTypeComparison[] }) {
   return (
     <View style={{ borderWidth: 1, borderColor: BORDER }}>
       <View style={{ flexDirection: "row", backgroundColor: "#2a2a2a" }}>
-        <View style={{ width: LABEL_COL }}>
-          <Text style={{ fontSize: 6.5, color: "white", fontWeight: 700, textAlign: "center", paddingVertical: 2 }}>Pitch</Text>
-        </View>
-        <View style={{ width: ROLE_COL }}>
-          <Text style={{ fontSize: 6.5, color: "white", fontWeight: 700, textAlign: "center", paddingVertical: 2 }}></Text>
-        </View>
-        {METRICS.map((m) => (
-          <View key={m.key} style={{ width: METRIC_COL }}>
-            <Text style={{ fontSize: 6.5, color: "white", fontWeight: 700, textAlign: "center", paddingVertical: 2 }}>{m.label}</Text>
-          </View>
+        <HeaderCell width={LABEL_COL}>Pitch</HeaderCell>
+        <HeaderCell width={ROLE_COL}>{""}</HeaderCell>
+        {METRICS.map((m, i) => (
+          <HeaderCell key={m.key} width={METRIC_COL} last={i === METRICS.length - 1}>
+            {m.label}
+          </HeaderCell>
         ))}
       </View>
 
       {comparisons.map((c, i) => (
-        <View
-          key={c.pitchType}
-          style={{
-            flexDirection: "row",
-            backgroundColor: i % 2 === 0 ? "#ffffff" : CRIMSON_TINT,
-            borderTopWidth: 1,
-            borderTopColor: BORDER,
-          }}
-        >
-          <View style={{ width: LABEL_COL, justifyContent: "center", alignItems: "center", flexDirection: "row", gap: 3, paddingLeft: 2 }}>
-            <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: pitchTypeColor(c.pitchType) }} />
-            <Text style={{ fontSize: 6.5, fontWeight: 700 }}>{c.pitchType}</Text>
-          </View>
-          <View style={{ width: ROLE_COL }}>
-            {["Current", "Season", "Diff"].map((label) => (
-              <Text key={label} style={{ fontSize: 6, textAlign: "center", paddingVertical: 2.5 }}>
-                {label}
-              </Text>
-            ))}
-          </View>
-          <View style={{ flexDirection: "row" }}>
-            {METRICS.map((m) => (
-              <View key={m.key} style={{ width: METRIC_COL }}>
-                <Cell width={METRIC_COL}>{fmtValue(c.current, m)}</Cell>
-                <Cell width={METRIC_COL}>{fmtValue(c.season, m)}</Cell>
-                <Cell width={METRIC_COL} bold>
-                  {fmtDiff(c.current, c.season, m)}
-                </Cell>
+        <View key={c.pitchType} style={{ backgroundColor: i % 2 === 0 ? "#ffffff" : CRIMSON_TINT, borderTopWidth: 1, borderTopColor: BORDER }}>
+          <SubRow
+            kind="current"
+            label="Current"
+            pitchLabel={
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: pitchTypeColor(c.pitchType) }} />
+                <Text style={{ fontSize: 6.5, fontWeight: 700 }}>{c.pitchType}</Text>
               </View>
-            ))}
-          </View>
+            }
+            comparison={c}
+            showBottomBorder
+          />
+          <SubRow kind="season" label="Season" pitchLabel={null} comparison={c} showBottomBorder />
+          <SubRow kind="diff" label="Diff" pitchLabel={null} comparison={c} showBottomBorder={false} />
         </View>
       ))}
 

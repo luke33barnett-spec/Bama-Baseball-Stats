@@ -9,43 +9,92 @@ import { Legend } from "@/lib/pdf/Legend";
 import { fmtPct } from "@/lib/pdf/reportFormat";
 import { MUTED } from "@/lib/pdf/reportStyles";
 
-const DOT_BOX = 72;
-
-// Landscape LETTER page minus its own padding (kept in sync with the <Page>
-// style below) — the row of per-pitch-type location boxes fills exactly
-// this width, growing each box when a pitcher has fewer pitch types rather
-// than leaving blank space, and never shrinking below REFERENCE_BOX even for
-// 6-7 types — that just wraps to a second line instead.
+// Printed double-sided, so the report is always two landscape pages: page 1
+// is the tabular Current/Season/Diff pitch-type breakdown, page 2 is the two
+// visual sections (location heat maps, whiffs & damage) that used to be
+// squeezed under that table on a single page. Splitting them out gives both
+// pages the full page height to size their own content against, instead of
+// three sections fighting over one page's worth of room.
 const PAGE_WIDTH = 792;
+const PAGE_HEIGHT = 612;
 const PAGE_PADDING = 22;
 const AVAILABLE_WIDTH = PAGE_WIDTH - PAGE_PADDING * 2;
-const MAX_LOCATION_BOX = 150;
-const LOCATION_GROUP_GAP = 14; // between one pitch type's group and the next
-const LOCATION_INNER_GAP = 4; // between a group's own Current/Season pair
+const AVAILABLE_HEIGHT = PAGE_HEIGHT - PAGE_PADDING * 2;
+const BOX_ASPECT = 1.15; // every zone box's height:width ratio throughout this report
 
-function rawLocationBoxSize(pitchTypeCount: number): number {
-  return (AVAILABLE_WIDTH - (pitchTypeCount - 1) * LOCATION_GROUP_GAP - pitchTypeCount * LOCATION_INNER_GAP) / (pitchTypeCount * 2);
+// Location-by-pitch-type heat maps (page 2) — sized against both the page's
+// width *and* its remaining height (after the fixed header/heading/legend
+// chrome and the Whiffs & Damage row below), choosing whatever row count
+// (1 group per row up to all of them on one row) yields the biggest box
+// that still fits both. A pitcher with few pitch types wraps into more,
+// bigger rows instead of sitting in one skinny row with blank space below
+// it; MAX_LOCATION_BOX is still the ceiling either way.
+const MAX_LOCATION_BOX = 150;
+const MIN_LOCATION_BOX = 60; // legibility floor — only binds at 6-7 pitch types
+const LOCATION_GROUP_GAP = 14; // between one pitch type's group and the next, within a row
+const LOCATION_INNER_GAP = 4; // between a group's own Current/Season pair
+const LOCATION_LABEL_HEIGHT = 11; // one line of pitch-type label text + its marginBottom
+const LOCATION_ROW_GAP = 10; // vertical gap between wrapped rows of groups
+
+// Fixed vertical chrome on page 2 that isn't either chart section: the
+// header, both section headings, and the legend. Calibrated against the
+// actual rendered PDF (not hand-derived from react-pdf's font metrics,
+// which aren't precisely known ahead of time) — verify against a real
+// render again if this page's text content changes.
+const PAGE2_CHROME_HEIGHT = 125;
+
+// Whiffs & Damage (page 2) — this section already spans the page's full
+// width (it's not sharing a row with anything), so its box size is driven
+// by that width too, the same way the location boxes are, rather than a
+// fixed constant — now that it has a dedicated page instead of sharing one
+// with the pitch-type table and the location heat maps, there's room to
+// size it up from the old fixed 72pt.
+const METRIC_GAP = 20; // between the Whiffs block and the Damage block
+const PERIOD_GAP = 10; // between a metric's Current and Season HandPairs
+const HAND_GAP = 4; // between vs RHH and vs LHH within one HandPair
+const METRIC_BLOCK_WIDTH = (AVAILABLE_WIDTH - METRIC_GAP) / 2;
+const PERIOD_BLOCK_WIDTH = (METRIC_BLOCK_WIDTH - PERIOD_GAP) / 2;
+const DOT_BOX = (PERIOD_BLOCK_WIDTH - HAND_GAP) / 2;
+const WHIFF_DAMAGE_HEIGHT = 9 /* metric label */ + 7 /* period label */ + DOT_BOX * BOX_ASPECT;
+
+function rawLocationBoxWidth(count: number, perRow: number): number {
+  return (AVAILABLE_WIDTH - (perRow - 1) * LOCATION_GROUP_GAP - perRow * LOCATION_INNER_GAP) / (perRow * 2);
 }
 
-// Five pitch types is the pitching coach's own reference point ("if a guy
-// has five pitches, it's the same size as it is now") — derived from the
-// sizing formula itself rather than a separately hand-picked constant, so
-// it's always exactly the size that fills one row at 5, never drifting out
-// of sync if the page width or gaps change later.
-const REFERENCE_BOX = rawLocationBoxSize(5);
+interface LocationLayout {
+  boxSize: number;
+  perRow: number;
+}
 
-function computeLocationBoxSize(pitchTypeCount: number): number {
-  if (pitchTypeCount <= 0) return REFERENCE_BOX;
-  return Math.min(MAX_LOCATION_BOX, Math.max(REFERENCE_BOX, rawLocationBoxSize(pitchTypeCount)));
+/**
+ * Picks how many pitch-type groups sit on one row: tries every row count
+ * from 1 (all groups, today's old single-row layout) up to one group per
+ * row, and keeps whichever yields the largest box that still satisfies both
+ * the row's width budget and the vertical budget for however many rows that
+ * choice produces — so a pitcher with few pitch types gets bigger boxes
+ * spread across more rows instead of one skinny row with blank space below.
+ */
+function computeLocationLayout(count: number, heightBudget: number): LocationLayout {
+  if (count <= 0) return { boxSize: MIN_LOCATION_BOX, perRow: 1 };
+
+  let best: LocationLayout = { boxSize: 0, perRow: count };
+  for (let perRow = 1; perRow <= count; perRow++) {
+    const rows = Math.ceil(count / perRow);
+    const widthBox = rawLocationBoxWidth(count, perRow);
+    const heightBox = (heightBudget - rows * LOCATION_LABEL_HEIGHT - (rows - 1) * LOCATION_ROW_GAP) / (rows * BOX_ASPECT);
+    const boxSize = Math.min(MAX_LOCATION_BOX, widthBox, heightBox);
+    if (boxSize > best.boxSize) best = { boxSize, perRow };
+  }
+  return { boxSize: Math.max(MIN_LOCATION_BOX, best.boxSize), perRow: best.perRow };
 }
 
 type ByHand = { L: ReportPoint[]; R: ReportPoint[] };
 
 function WhiffDamageMetric({ label, current, season }: { label: string; current: ByHand; season: ByHand }) {
   return (
-    <View>
+    <View style={{ width: METRIC_BLOCK_WIDTH }}>
       <Text style={{ fontSize: 7, fontWeight: 700, marginBottom: 2 }}>{label}</Text>
-      <View style={{ flexDirection: "row", gap: 10 }}>
+      <View style={{ flexDirection: "row", gap: PERIOD_GAP }}>
         <HandPair label="Current" byHand={current} />
         <HandPair label="Season" byHand={season} />
       </View>
@@ -57,14 +106,14 @@ function HandPair({ label, byHand }: { label: string; byHand: ByHand }) {
   return (
     <View>
       <Text style={{ fontSize: 6, color: MUTED, marginBottom: 1, textAlign: "center" }}>{label}</Text>
-      <View style={{ flexDirection: "row", gap: 4 }}>
+      <View style={{ flexDirection: "row", gap: HAND_GAP }}>
         <View style={{ alignItems: "center" }}>
           <Text style={{ fontSize: 6, color: MUTED }}>vs RHH</Text>
-          <ZoneBox width={DOT_BOX} height={DOT_BOX * 1.15} points={byHand.R} />
+          <ZoneBox width={DOT_BOX} height={DOT_BOX * BOX_ASPECT} points={byHand.R} />
         </View>
         <View style={{ alignItems: "center" }}>
           <Text style={{ fontSize: 6, color: MUTED }}>vs LHH</Text>
-          <ZoneBox width={DOT_BOX} height={DOT_BOX * 1.15} points={byHand.L} />
+          <ZoneBox width={DOT_BOX} height={DOT_BOX * BOX_ASPECT} points={byHand.L} />
         </View>
       </View>
     </View>
@@ -74,10 +123,17 @@ function HandPair({ label, byHand }: { label: string; byHand: ByHand }) {
 export function PitcherReportDocument({ data }: { data: PitcherReportData }) {
   const s = data.statLine;
   const pitchTypes = data.pitchTypeComparison.map((c) => c.pitchType);
-  const locationBox = computeLocationBoxSize(pitchTypes.length);
+
+  const locationHeightBudget = AVAILABLE_HEIGHT - PAGE2_CHROME_HEIGHT - WHIFF_DAMAGE_HEIGHT;
+  const { boxSize: locationBox, perRow: locationPerRow } = computeLocationLayout(pitchTypes.length, locationHeightBudget);
+  const locationRows: string[][] = [];
+  for (let i = 0; i < pitchTypes.length; i += locationPerRow) {
+    locationRows.push(pitchTypes.slice(i, i + locationPerRow));
+  }
 
   return (
     <Document>
+      {/* Page 1 — the tabular Current/Season/Diff pitch-type breakdown, which grows taller with more pitch types but never needs to share a page with the charts below it anymore. */}
       <Page size="LETTER" orientation="landscape" style={{ padding: PAGE_PADDING, fontFamily: "Helvetica" }}>
         <ReportHeader playerName={data.playerName} title="Post Game Pitcher" sessionDate={data.sessionDate} />
 
@@ -94,32 +150,44 @@ export function PitcherReportDocument({ data }: { data: PitcherReportData }) {
         />
 
         <PitchTypeTable comparisons={data.pitchTypeComparison} />
+      </Page>
+
+      {/* Page 2 — the two visual sections, printed on the back of page 1, each now sized against a full page of its own instead of squeezed under the table above. */}
+      <Page size="LETTER" orientation="landscape" style={{ padding: PAGE_PADDING, fontFamily: "Helvetica" }}>
+        <ReportHeader playerName={data.playerName} title="Post Game Pitcher" sessionDate={data.sessionDate} />
 
         <Text style={{ fontSize: 8, fontWeight: 700, marginTop: 10, marginBottom: 4 }}>Location by Pitch Type — Current vs Season</Text>
         {pitchTypes.length === 0 ? (
           <Text style={{ fontSize: 8, color: MUTED }}>No located pitches this session.</Text>
         ) : (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: LOCATION_GROUP_GAP, marginBottom: 10 }}>
-            {pitchTypes.map((type) => (
-              <View key={type} style={{ alignItems: "center" }}>
-                <Text style={{ fontSize: 7, fontWeight: 700, marginBottom: 2 }}>{type}</Text>
-                <View style={{ flexDirection: "row", gap: LOCATION_INNER_GAP }}>
-                  <View style={{ alignItems: "center" }}>
-                    <Text style={{ fontSize: 6, color: MUTED, marginBottom: 1 }}>Current</Text>
-                    <ZoneBox width={locationBox} height={locationBox * 1.15} heatMap={computeLocationHeatMap(data.locationCurrentByPitchType[type] ?? [])} />
+          <View style={{ marginBottom: 10 }}>
+            {locationRows.map((row, rowIdx) => (
+              <View
+                key={rowIdx}
+                style={{ flexDirection: "row", gap: LOCATION_GROUP_GAP, marginTop: rowIdx === 0 ? 0 : LOCATION_ROW_GAP }}
+              >
+                {row.map((type) => (
+                  <View key={type} style={{ alignItems: "center" }}>
+                    <Text style={{ fontSize: 7, fontWeight: 700, marginBottom: 2 }}>{type}</Text>
+                    <View style={{ flexDirection: "row", gap: LOCATION_INNER_GAP }}>
+                      <View style={{ alignItems: "center" }}>
+                        <Text style={{ fontSize: 6, color: MUTED, marginBottom: 1 }}>Current</Text>
+                        <ZoneBox width={locationBox} height={locationBox * BOX_ASPECT} heatMap={computeLocationHeatMap(data.locationCurrentByPitchType[type] ?? [])} />
+                      </View>
+                      <View style={{ alignItems: "center" }}>
+                        <Text style={{ fontSize: 6, color: MUTED, marginBottom: 1 }}>Season</Text>
+                        <ZoneBox width={locationBox} height={locationBox * BOX_ASPECT} heatMap={computeLocationHeatMap(data.locationSeasonByPitchType[type] ?? [])} />
+                      </View>
+                    </View>
                   </View>
-                  <View style={{ alignItems: "center" }}>
-                    <Text style={{ fontSize: 6, color: MUTED, marginBottom: 1 }}>Season</Text>
-                    <ZoneBox width={locationBox} height={locationBox * 1.15} heatMap={computeLocationHeatMap(data.locationSeasonByPitchType[type] ?? [])} />
-                  </View>
-                </View>
+                ))}
               </View>
             ))}
           </View>
         )}
 
         <Text style={{ fontSize: 8, fontWeight: 700, marginBottom: 4 }}>Whiffs &amp; Damage (all pitch types) — Current vs Season</Text>
-        <View style={{ flexDirection: "row", gap: 20 }}>
+        <View style={{ flexDirection: "row", gap: METRIC_GAP }}>
           <WhiffDamageMetric label="Whiffs" current={data.whiffsCurrentByHand} season={data.whiffsSeasonByHand} />
           <WhiffDamageMetric label="Damage" current={data.damageCurrentByHand} season={data.damageSeasonByHand} />
         </View>

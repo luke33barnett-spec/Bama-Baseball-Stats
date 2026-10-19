@@ -7,24 +7,71 @@ import { Legend } from "@/lib/pdf/Legend";
 import { SprayChart } from "@/lib/pdf/SprayChart";
 import { fmtNum, fmtPct } from "@/lib/pdf/reportFormat";
 import { BORDER, MUTED } from "@/lib/pdf/reportStyles";
+import { computeFillBoxWidth, computeFillLayout } from "@/lib/pdf/boxSizing";
 
-const BOX_W = 95;
-const BOX_H = 110;
-const PA_PER_ROW = 5;
+// Landscape LETTER minus its own padding (kept in sync with the <Page>
+// style below) — both the top summary-box row and the per-PA grid below
+// size their boxes to fill this width, growing them when there's less
+// content instead of leaving blank space, and never shrinking below the
+// old portrait page's box size.
+const PAGE_WIDTH = 792;
+const PAGE_HEIGHT = 612;
+const PAGE_PADDING = 22;
+const AVAILABLE_WIDTH = PAGE_WIDTH - PAGE_PADDING * 2;
+const AVAILABLE_HEIGHT = PAGE_HEIGHT - PAGE_PADDING * 2;
+const OLD_BOX_W = 95;
+const BOX_ASPECT = 110 / 95; // old portrait box's height:width ratio, kept for every zone box here
+
+const TOP_BOX_GAP = 10;
+const TOP_BOX_COUNT = 5; // Swings RHP/LHP, Whiffs RHP/LHP, Spray — always exactly these five
+const TOP_BOX_W = computeFillBoxWidth(TOP_BOX_COUNT, {
+  availableWidth: AVAILABLE_WIDTH,
+  maxPerRow: TOP_BOX_COUNT,
+  gap: TOP_BOX_GAP,
+  minBox: OLD_BOX_W,
+  maxBox: 150,
+});
+const TOP_BOX_H = TOP_BOX_W * BOX_ASPECT;
+const TOP_BOX_ROW_HEIGHT = 11 /* label line */ + TOP_BOX_H + 4; /* row's own marginBottom */
+
+// Fixed vertical chrome before the PA grid — header, stat line table, and
+// legend. Calibrated against the actual rendered PDF (not hand-derived from
+// react-pdf's font metrics, which aren't precisely known ahead of time).
+const PAGE_CHROME_HEIGHT = 125;
+
+const PA_GAP = 8;
+const PA_ROW_GAP = 8; // vertical gap between wrapped PA rows
+const PA_LABEL_HEIGHT = 15; // PA/opponent label lines above each zone box
+const PA_MAX_PER_ROW = 7;
+const PA_BOX_MAX = 190;
 
 export function HitterReportDocument({ data }: { data: HitterReportData }) {
   const s = data.statLine;
   const pitchTypes = [...new Set([...data.swingsByHand.L, ...data.swingsByHand.R, ...data.whiffsByHand.L, ...data.whiffsByHand.R].map((p) => p.pitchType).filter((t): t is string => !!t))].sort();
 
+  const paCount = data.paSequences.length;
+  const paHeightBudget = AVAILABLE_HEIGHT - PAGE_CHROME_HEIGHT - TOP_BOX_ROW_HEIGHT;
+  const { boxSize: paBoxW, perRow: paPerRow } = computeFillLayout(paCount, {
+    availableWidth: AVAILABLE_WIDTH,
+    maxPerRow: PA_MAX_PER_ROW,
+    gap: PA_GAP,
+    minBox: OLD_BOX_W,
+    maxBox: PA_BOX_MAX,
+    heightBudget: paHeightBudget,
+    labelHeight: PA_LABEL_HEIGHT,
+    rowGap: PA_ROW_GAP,
+    aspect: BOX_ASPECT,
+  });
+  const paBoxH = paBoxW * BOX_ASPECT;
+
   const paRows: (typeof data.paSequences)[number][][] = [];
-  for (let i = 0; i < data.paSequences.length; i += PA_PER_ROW) {
-    paRows.push(data.paSequences.slice(i, i + PA_PER_ROW));
+  for (let i = 0; i < data.paSequences.length; i += paPerRow) {
+    paRows.push(data.paSequences.slice(i, i + paPerRow));
   }
-  if (paRows.length === 0) paRows.push([]);
 
   return (
     <Document>
-      <Page size="LETTER" style={{ padding: 24, fontFamily: "Helvetica" }}>
+      <Page size="LETTER" orientation="landscape" style={{ padding: PAGE_PADDING, fontFamily: "Helvetica" }}>
         <ReportHeader playerName={data.playerName} title="Post Game Report" sessionDate={data.sessionDate} />
 
         <StatLineTable
@@ -46,7 +93,7 @@ export function HitterReportDocument({ data }: { data: HitterReportData }) {
           ]}
         />
 
-        <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
+        <View style={{ flexDirection: "row", gap: TOP_BOX_GAP, marginBottom: 4 }}>
           {[
             ["Swings vs RHP", data.swingsByHand.R],
             ["Swings vs LHP", data.swingsByHand.L],
@@ -55,45 +102,48 @@ export function HitterReportDocument({ data }: { data: HitterReportData }) {
           ].map(([label, pts]) => (
             <View key={label as string} style={{ alignItems: "center" }}>
               <Text style={{ fontSize: 7, fontWeight: 700, marginBottom: 2 }}>{label as string}</Text>
-              <ZoneBox width={BOX_W} height={BOX_H} points={pts as HitterReportData["swingsByHand"]["L"]} />
+              <ZoneBox width={TOP_BOX_W} height={TOP_BOX_H} points={pts as HitterReportData["swingsByHand"]["L"]} />
             </View>
           ))}
           <View style={{ alignItems: "center" }}>
             <Text style={{ fontSize: 7, fontWeight: 700, marginBottom: 2 }}>Exit Velocity Spray</Text>
-            <SprayChart width={BOX_W} height={BOX_H} points={data.spray} />
+            <SprayChart width={TOP_BOX_W} height={TOP_BOX_H} points={data.spray} />
           </View>
         </View>
 
         <Legend pitchTypes={pitchTypes} />
 
-        {data.paSequences.length === 0 && <Text style={{ fontSize: 8, color: MUTED, marginTop: 6 }}>No plate appearances recorded this session.</Text>}
-
-        {paRows.map((row, rowIdx) => (
-          <View key={rowIdx} style={{ flexDirection: "row", justifyContent: "flex-start", gap: 8, marginTop: 8 }}>
-            {Array.from({ length: PA_PER_ROW }).map((_, colIdx) => {
-              const pa = row[colIdx];
-              return (
-                <View key={colIdx} style={{ alignItems: "center", width: BOX_W, borderWidth: 1, borderColor: BORDER, paddingTop: 3, paddingBottom: 4 }}>
-                  {pa ? (
-                    <>
-                      <Text style={{ fontSize: 7, fontWeight: 700, textAlign: "center" }}>
-                        PA: {pa.paNumber} {pa.resultLabel}
-                      </Text>
-                      <Text style={{ fontSize: 6.5, color: MUTED, textAlign: "center", marginBottom: 2 }}>
-                        {pa.opponentName ?? "Unknown"} {pa.opponentHand ? `(${pa.opponentHand}HP)` : ""}
-                      </Text>
-                      <ZoneBox width={BOX_W - 6} height={BOX_H - 6} points={pa.pitches} numbered />
-                    </>
-                  ) : (
-                    <>
-                      <Text style={{ fontSize: 7, fontWeight: 700, textAlign: "center", marginTop: (BOX_H - 6) / 2 - 6 }}>Did Not Occur</Text>
-                    </>
-                  )}
-                </View>
-              );
-            })}
-          </View>
-        ))}
+        {paCount === 0 ? (
+          <Text style={{ fontSize: 8, color: MUTED, marginTop: 6 }}>No plate appearances recorded this session.</Text>
+        ) : (
+          paRows.map((row, rowIdx) => (
+            <View key={rowIdx} style={{ flexDirection: "row", gap: PA_GAP, marginTop: PA_ROW_GAP }}>
+              {Array.from({ length: paPerRow }).map((_, colIdx) => {
+                const pa = row[colIdx];
+                return (
+                  <View
+                    key={colIdx}
+                    style={{ alignItems: "center", width: paBoxW, borderWidth: 1, borderColor: BORDER, paddingTop: 3, paddingBottom: 4 }}
+                  >
+                    {pa ? (
+                      <>
+                        <Text style={{ fontSize: 7, fontWeight: 700, textAlign: "center" }}>
+                          PA: {pa.paNumber} {pa.resultLabel}
+                        </Text>
+                        <Text style={{ fontSize: 6.5, color: MUTED, textAlign: "center", marginBottom: 2 }}>
+                          {pa.opponentName ?? "Unknown"} {pa.opponentHand ? `(${pa.opponentHand}HP)` : ""}
+                        </Text>
+                        <ZoneBox width={paBoxW - 6} height={paBoxH - 6} points={pa.pitches} numbered />
+                      </>
+                    ) : (
+                      <Text style={{ fontSize: 7, fontWeight: 700, textAlign: "center", marginTop: (paBoxH - 6) / 2 - 6 }}>Did Not Occur</Text>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          ))
+        )}
       </Page>
     </Document>
   );

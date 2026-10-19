@@ -1,7 +1,7 @@
 "use client";
 
 import { PitchingGameEntry, PitcherPitchTypeSession, PitcherPitchEvent } from "@/generated/prisma/client";
-import { computeManualPitchingRates, outsToInnings } from "@/lib/pitchingStats";
+import { aggregatePitchingTotals, computeManualPitchingRates, outsToInnings } from "@/lib/pitchingStats";
 import { addPitchingGameEntry } from "@/app/admin/players/[id]/actions";
 import { HeatMapPoint } from "@/components/HeatMap";
 import { fmt, fmtPct, fmtDate, groupBy } from "@/components/profile/shared";
@@ -28,36 +28,7 @@ export default function PitchingSection({
   pitcherPitchEvents: PitcherPitchEvent[];
   editable: boolean;
 }) {
-  const totals = pitchingGameEntries.reduce(
-    (acc, e) => ({
-      outs: acc.outs + e.outsRecorded,
-      hits: acc.hits + e.hits,
-      doublesAllowed: acc.doublesAllowed + e.doublesAllowed,
-      triplesAllowed: acc.triplesAllowed + e.triplesAllowed,
-      runs: acc.runs + e.runs,
-      earnedRuns: acc.earnedRuns + e.earnedRuns,
-      walks: acc.walks + e.walks,
-      strikeouts: acc.strikeouts + e.strikeouts,
-      homeRunsAllowed: acc.homeRunsAllowed + e.homeRunsAllowed,
-      hitBatters: acc.hitBatters + e.hitBatters,
-      stolenBasesAllowed: acc.stolenBasesAllowed + e.stolenBasesAllowed,
-      caughtStealing: acc.caughtStealing + e.caughtStealing,
-    }),
-    {
-      outs: 0,
-      hits: 0,
-      doublesAllowed: 0,
-      triplesAllowed: 0,
-      runs: 0,
-      earnedRuns: 0,
-      walks: 0,
-      strikeouts: 0,
-      homeRunsAllowed: 0,
-      hitBatters: 0,
-      stolenBasesAllowed: 0,
-      caughtStealing: 0,
-    }
-  );
+  const totals = aggregatePitchingTotals(pitchingGameEntries);
   const seasonRates = computeManualPitchingRates(totals.outs, totals.hits, totals.walks, totals.earnedRuns);
   const seasonKbb = totals.walks > 0 ? fmt(totals.strikeouts / totals.walks, 2) : "-";
   const addEntry = addPitchingGameEntry.bind(null, playerId);

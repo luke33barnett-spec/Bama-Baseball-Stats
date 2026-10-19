@@ -1,7 +1,13 @@
 "use client";
 
 import { FallStatEntry, HitterPitchRate, HitterExitData, HitterBatTracking, PitchEvent } from "@/generated/prisma/client";
-import { computeRates, computeExPct, computePlateDisciplineRates } from "@/lib/fallStats";
+import {
+  aggregateFallStatTotals,
+  aggregatePlateDisciplineTotals,
+  computeRates,
+  computeExPct,
+  computePlateDisciplineRates,
+} from "@/lib/fallStats";
 import { HeatMapPoint } from "@/components/HeatMap";
 import { fmt, fmtPct, fmtDate, groupBy } from "@/components/profile/shared";
 import { normalizeHand } from "@/lib/trackman";
@@ -26,43 +32,11 @@ export default function HittingSection({
   pitchEvents: PitchEvent[];
   editable: boolean;
 }) {
-  const totals = fallStats.reduce(
-    (acc, e) => ({
-      pa: acc.pa + e.pa,
-      ab: acc.ab + e.ab,
-      h: acc.h + e.h,
-      doubles: acc.doubles + e.doubles,
-      triples: acc.triples + e.triples,
-      hr: acc.hr + e.hr,
-      bb: acc.bb + e.bb,
-      hbp: acc.hbp + e.hbp,
-      sac: acc.sac + e.sac,
-      so: acc.so + e.so,
-      r: acc.r + e.r,
-      rbi: acc.rbi + e.rbi,
-      sb: acc.sb + e.sb,
-      cs: acc.cs + e.cs,
-      po: acc.po + e.po,
-      ex: acc.ex + e.ex,
-      exOpp: acc.exOpp + e.exOpp,
-    }),
-    { pa: 0, ab: 0, h: 0, doubles: 0, triples: 0, hr: 0, bb: 0, hbp: 0, sac: 0, so: 0, r: 0, rbi: 0, sb: 0, cs: 0, po: 0, ex: 0, exOpp: 0 }
-  );
+  const totals = aggregateFallStatTotals(fallStats);
   const seasonRates = computeRates(totals);
   const seasonExPct = computeExPct(totals.ex, totals.exOpp);
 
-  const plateDisciplineTotals = fallStats.reduce(
-    (acc, e) => ({
-      pitchesOutOfZone: acc.pitchesOutOfZone + (e.pitchesOutOfZone ?? 0),
-      swingsOutOfZone: acc.swingsOutOfZone + (e.swingsOutOfZone ?? 0),
-      heartPitches: acc.heartPitches + (e.heartPitches ?? 0),
-      heartSwings: acc.heartSwings + (e.heartSwings ?? 0),
-      totalPitches: acc.totalPitches + (e.totalPitches ?? 0),
-      poorDecisions: acc.poorDecisions + (e.poorDecisions ?? 0),
-      qualityAbs: acc.qualityAbs + (e.qualityAbs ?? 0),
-    }),
-    { pitchesOutOfZone: 0, swingsOutOfZone: 0, heartPitches: 0, heartSwings: 0, totalPitches: 0, poorDecisions: 0, qualityAbs: 0 }
-  );
+  const plateDisciplineTotals = aggregatePlateDisciplineTotals(fallStats);
   const seasonPlateDiscipline = computePlateDisciplineRates({ ...plateDisciplineTotals, pa: totals.pa });
 
   /**

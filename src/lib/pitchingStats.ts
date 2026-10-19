@@ -56,6 +56,70 @@ export interface PitchingRateInputs {
  * always derivable from IP/H/BB; ERA only if earnedRuns was actually given
  * (null, not 0, when the coach didn't enter it — no guessing).
  */
+export interface PitchingTotals {
+  outs: number;
+  hits: number;
+  doublesAllowed: number;
+  triplesAllowed: number;
+  runs: number;
+  earnedRuns: number;
+  walks: number;
+  strikeouts: number;
+  homeRunsAllowed: number;
+  hitBatters: number;
+  stolenBasesAllowed: number;
+  caughtStealing: number;
+}
+
+/** Sums one pitcher's outings into season totals — the same reduce used by both the profile page and the Leaderboards pitching table, so they can never drift apart. */
+export function aggregatePitchingTotals(
+  entries: {
+    outsRecorded: number;
+    hits: number;
+    doublesAllowed: number;
+    triplesAllowed: number;
+    runs: number;
+    earnedRuns: number;
+    walks: number;
+    strikeouts: number;
+    homeRunsAllowed: number;
+    hitBatters: number;
+    stolenBasesAllowed: number;
+    caughtStealing: number;
+  }[]
+): PitchingTotals {
+  return entries.reduce(
+    (acc, e) => ({
+      outs: acc.outs + e.outsRecorded,
+      hits: acc.hits + e.hits,
+      doublesAllowed: acc.doublesAllowed + e.doublesAllowed,
+      triplesAllowed: acc.triplesAllowed + e.triplesAllowed,
+      runs: acc.runs + e.runs,
+      earnedRuns: acc.earnedRuns + e.earnedRuns,
+      walks: acc.walks + e.walks,
+      strikeouts: acc.strikeouts + e.strikeouts,
+      homeRunsAllowed: acc.homeRunsAllowed + e.homeRunsAllowed,
+      hitBatters: acc.hitBatters + e.hitBatters,
+      stolenBasesAllowed: acc.stolenBasesAllowed + e.stolenBasesAllowed,
+      caughtStealing: acc.caughtStealing + e.caughtStealing,
+    }),
+    {
+      outs: 0,
+      hits: 0,
+      doublesAllowed: 0,
+      triplesAllowed: 0,
+      runs: 0,
+      earnedRuns: 0,
+      walks: 0,
+      strikeouts: 0,
+      homeRunsAllowed: 0,
+      hitBatters: 0,
+      stolenBasesAllowed: 0,
+      caughtStealing: 0,
+    }
+  );
+}
+
 export function computeManualPitchingRates(
   outsRecorded: number,
   hits: number,

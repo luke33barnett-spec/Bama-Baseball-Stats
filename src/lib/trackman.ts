@@ -290,8 +290,20 @@ export interface SessionAggregate {
   batTracking: BatTrackingAgg | null;
 }
 
-/** Aggregates one player's pitches from a single session (date) into the rollup tables. */
-export function aggregateSession(rows: TrackmanRow[]): SessionAggregate {
+/** The subset of TrackmanRow's fields aggregateSession actually reads — narrow enough that season-wide PitchEvent rows (mapped through a small adapter) satisfy it too, for a true pitch-weighted season Pitch Rates/Exit Data rollup. */
+export interface AggregatableRow {
+  pitchCall: string;
+  plateSide: number | null;
+  plateHeight: number | null;
+  exitVelocity: number | null;
+  launchAngle: number | null;
+  batSpeed: number | null;
+  attackAngle: number | null;
+  horizontalAttackAngle: number | null;
+}
+
+/** Aggregates one player's pitches from a single session (date), or (via the AggregatableRow adapter) an entire season, into the rollup shape. */
+export function aggregateSession(rows: AggregatableRow[]): SessionAggregate {
   const totalPitches = rows.length;
 
   const pitchRates: PitchRatesAgg | null =

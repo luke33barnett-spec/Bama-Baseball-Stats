@@ -22,16 +22,18 @@ function SortHeader({
   activeKey,
   dir,
   onSort,
+  className,
 }: {
   label: string;
   sortKeyName: string;
   activeKey: string | null;
   dir: SortDir;
   onSort: (key: string) => void;
+  className?: string;
 }) {
   const active = activeKey === sortKeyName;
   return (
-    <th onClick={() => onSort(sortKeyName)} style={{ cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" }}>
+    <th onClick={() => onSort(sortKeyName)} className={className} style={{ cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" }}>
       {label}
       {active ? (dir === "asc" ? " ▲" : " ▼") : ""}
     </th>
@@ -68,10 +70,17 @@ export default function LeaderboardTable({
 
   return (
     <div className="table-wrap">
-      <table className="stats-table">
+      <table className="stats-table leaderboard-table">
         <thead>
           <tr>
-            <SortHeader label="Name" sortKeyName="name" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
+            <SortHeader
+              label="Name"
+              sortKeyName="name"
+              activeKey={sortKey}
+              dir={sortDir}
+              onSort={toggleSort}
+              className="leaderboard-sticky-col"
+            />
             {columns.map((c) => (
               <SortHeader key={c.key} label={c.label} sortKeyName={c.key} activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
             ))}
@@ -80,7 +89,7 @@ export default function LeaderboardTable({
         <tbody>
           {sorted.map((row) => (
             <tr key={row.id}>
-              <td>
+              <td className="leaderboard-sticky-col">
                 <Link href={`${nameHrefBase}/${row.id}`} style={{ color: "var(--crimson)", fontWeight: 600 }}>
                   {row.name}
                 </Link>

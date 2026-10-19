@@ -354,6 +354,23 @@ table.stats-table td {
   white-space: nowrap;
 }
 
+/* Leaderboard tables are wide enough to need horizontal scroll (table-wrap
+   handles that) — the Name column stays pinned to the left edge while
+   scrolling through the stat columns, so you're never looking at numbers
+   with no idea whose row they're in. */
+table.leaderboard-table .leaderboard-sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+  box-shadow: 1px 0 0 var(--border-soft);
+}
+
+table.leaderboard-table th.leaderboard-sticky-col {
+  background: var(--border-soft);
+  z-index: 2;
+}
+
 table.stats-table tr.totals-row {
   font-weight: 700;
   background: var(--crimson-tint);

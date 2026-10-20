@@ -3,7 +3,7 @@ import { PitcherReportData, ReportPoint } from "@/lib/gameReports";
 import { computeLocationHeatMap } from "@/lib/reportHeatMap";
 import { ReportHeader } from "@/lib/pdf/ReportHeader";
 import { StatLineTable } from "@/lib/pdf/StatLineTable";
-import { PitchTypeTable } from "@/lib/pdf/PitchTypeTable";
+import { PitchTypeTable, TableSizing, DEFAULT_TABLE_SIZING } from "@/lib/pdf/PitchTypeTable";
 import { ZoneBox } from "@/lib/pdf/ZoneBox";
 import { Legend } from "@/lib/pdf/Legend";
 import { fmtPct } from "@/lib/pdf/reportFormat";
@@ -21,6 +21,51 @@ const PAGE_PADDING = 22;
 const AVAILABLE_WIDTH = PAGE_WIDTH - PAGE_PADDING * 2;
 const AVAILABLE_HEIGHT = PAGE_HEIGHT - PAGE_PADDING * 2;
 const BOX_ASPECT = 1.15; // every zone box's height:width ratio throughout this report
+
+// Pitch-type table (page 1) — font size and column widths bumped by a fixed,
+// modest amount (not dynamic: "Curveball", the longest pitch-type name, is
+// what actually caps how big the label column's text can get before
+// wrapping, not the page's available height) using the small width slack
+// the table doesn't already use. Row *padding* is what actually fills the
+// page vertically — it costs no width at all, so it scales freely with how
+// few pitch types there are, down to a floor (never smaller than today's
+// original) and up to a ceiling (so 2 pitch types doesn't turn into
+// comically tall rows with the rest of the budget just left unused).
+const TABLE_FONT_SIZE = 9;
+const TABLE_ROLE_FONT_SIZE = 7.5;
+const TABLE_LABEL_COL = 58;
+const TABLE_ROLE_COL = 46;
+const TABLE_METRIC_COL = 58;
+const TABLE_MIN_PADDING = DEFAULT_TABLE_SIZING.dataPaddingV;
+const TABLE_MAX_PADDING = 16;
+
+// Fixed vertical chrome above the table on page 1: header + stat line
+// table. Learned the hard way on page 2 that a tight estimate here
+// silently overflows onto an extra page, so this one carries a real,
+// deliberate safety margin (+40) rather than a bare-fit number — verify
+// against a real render again if this page's other content changes.
+const PAGE1_CHROME_HEIGHT = 100 + 40;
+
+function computeTableSizing(pitchTypeCount: number): TableSizing {
+  const rows = 1 + 3 * Math.max(pitchTypeCount, 1); // header row + Current/Season/Diff per pitch type
+  const heightBudget = AVAILABLE_HEIGHT - PAGE1_CHROME_HEIGHT;
+  const rawRowHeight = heightBudget / rows;
+  const lineHeight = TABLE_FONT_SIZE * 1.2;
+  const rawPadding = (rawRowHeight - lineHeight) / 2;
+  const padding = Math.min(TABLE_MAX_PADDING, Math.max(TABLE_MIN_PADDING, rawPadding));
+
+  return {
+    labelCol: TABLE_LABEL_COL,
+    roleCol: TABLE_ROLE_COL,
+    metricCol: TABLE_METRIC_COL,
+    headerFontSize: TABLE_FONT_SIZE,
+    dataFontSize: TABLE_FONT_SIZE,
+    pitchLabelFontSize: TABLE_FONT_SIZE,
+    roleLabelFontSize: TABLE_ROLE_FONT_SIZE,
+    headerPaddingV: padding,
+    dataPaddingV: padding,
+  };
+}
 
 // Location-by-pitch-type heat maps (page 2) — sized against both the page's
 // width *and* its remaining height (after the fixed header/heading/legend
@@ -126,6 +171,7 @@ function HandPair({ label, byHand }: { label: string; byHand: ByHand }) {
 export function PitcherReportDocument({ data }: { data: PitcherReportData }) {
   const s = data.statLine;
   const pitchTypes = data.pitchTypeComparison.map((c) => c.pitchType);
+  const tableSizing = computeTableSizing(pitchTypes.length);
 
   const locationHeightBudget = AVAILABLE_HEIGHT - PAGE2_CHROME_HEIGHT - WHIFF_DAMAGE_HEIGHT;
   const { boxSize: locationBox, perRow: locationPerRow } = computeLocationLayout(pitchTypes.length, locationHeightBudget);
@@ -152,7 +198,7 @@ export function PitcherReportDocument({ data }: { data: PitcherReportData }) {
           ]}
         />
 
-        <PitchTypeTable comparisons={data.pitchTypeComparison} />
+        <PitchTypeTable comparisons={data.pitchTypeComparison} sizing={tableSizing} />
       </Page>
 
       {/* Page 2 — the two visual sections, printed on the back of page 1, each now sized against a full page of its own instead of squeezed under the table above. */}

@@ -2,10 +2,32 @@ import { View, Text } from "@react-pdf/renderer";
 import { PitchTypeComparison, PitchTypeStatline } from "@/lib/gameReports";
 import { BORDER, CRIMSON_TINT, pitchTypeColor } from "@/lib/pdf/reportStyles";
 
-const LABEL_COL = 52;
-const ROLE_COL = 42;
-const METRIC_COL = 54;
 const ROW_BORDER = "#e3dcd9"; // lighter than the pitch-type band divider (BORDER), for the Current/Season/Diff sub-row lines
+
+export interface TableSizing {
+  labelCol: number;
+  roleCol: number;
+  metricCol: number;
+  headerFontSize: number;
+  dataFontSize: number;
+  pitchLabelFontSize: number;
+  roleLabelFontSize: number;
+  headerPaddingV: number;
+  dataPaddingV: number;
+}
+
+/** Today's original sizes — used as the floor a dynamic sizing never shrinks below, and as the fallback if no sizing is passed in. */
+export const DEFAULT_TABLE_SIZING: TableSizing = {
+  labelCol: 52,
+  roleCol: 42,
+  metricCol: 54,
+  headerFontSize: 6.5,
+  dataFontSize: 6.5,
+  pitchLabelFontSize: 6.5,
+  roleLabelFontSize: 6,
+  headerPaddingV: 2,
+  dataPaddingV: 2.5,
+};
 
 interface Metric {
   key: keyof PitchTypeStatline;
@@ -49,18 +71,44 @@ function fmtDiff(current: PitchTypeStatline | null, season: PitchTypeStatline | 
   return d > 0 ? `+${formatted}` : formatted;
 }
 
-function HeaderCell({ width, children, last = false }: { width: number; children: React.ReactNode; last?: boolean }) {
+function HeaderCell({
+  width,
+  fontSize,
+  paddingVertical,
+  children,
+  last = false,
+}: {
+  width: number;
+  fontSize: number;
+  paddingVertical: number;
+  children: React.ReactNode;
+  last?: boolean;
+}) {
   return (
     <View style={{ width, borderRightWidth: last ? 0 : 0.5, borderRightColor: "#555" }}>
-      <Text style={{ fontSize: 6.5, color: "white", fontWeight: 700, textAlign: "center", paddingVertical: 2 }}>{children}</Text>
+      <Text style={{ fontSize, color: "white", fontWeight: 700, textAlign: "center", paddingVertical }}>{children}</Text>
     </View>
   );
 }
 
-function DataCell({ width, children, bold = false, last = false }: { width: number; children: React.ReactNode; bold?: boolean; last?: boolean }) {
+function DataCell({
+  width,
+  fontSize,
+  paddingVertical,
+  children,
+  bold = false,
+  last = false,
+}: {
+  width: number;
+  fontSize: number;
+  paddingVertical: number;
+  children: React.ReactNode;
+  bold?: boolean;
+  last?: boolean;
+}) {
   return (
-    <View style={{ width, paddingVertical: 2.5, borderRightWidth: last ? 0 : 0.5, borderRightColor: BORDER }}>
-      <Text style={{ fontSize: 6.5, fontWeight: bold ? 700 : 400, textAlign: "center" }}>{children}</Text>
+    <View style={{ width, paddingVertical, borderRightWidth: last ? 0 : 0.5, borderRightColor: BORDER }}>
+      <Text style={{ fontSize, fontWeight: bold ? 700 : 400, textAlign: "center" }}>{children}</Text>
     </View>
   );
 }
@@ -80,25 +128,36 @@ function SubRow({
   pitchLabel,
   comparison,
   showBottomBorder,
+  sizing,
 }: {
   kind: SubRowKind;
   label: string;
   pitchLabel: React.ReactNode | null;
   comparison: PitchTypeComparison;
   showBottomBorder: boolean;
+  sizing: TableSizing;
 }) {
   const cells = cellsForRow(kind, comparison);
 
   return (
     <View style={{ flexDirection: "row", borderBottomWidth: showBottomBorder ? 0.5 : 0, borderBottomColor: ROW_BORDER }}>
-      <View style={{ width: LABEL_COL, justifyContent: "center", borderRightWidth: 0.5, borderRightColor: BORDER, paddingLeft: 2 }}>
+      <View
+        style={{ width: sizing.labelCol, justifyContent: "center", borderRightWidth: 0.5, borderRightColor: BORDER, paddingLeft: 2 }}
+      >
         {pitchLabel}
       </View>
-      <View style={{ width: ROLE_COL, justifyContent: "center", borderRightWidth: 0.5, borderRightColor: BORDER }}>
-        <Text style={{ fontSize: 6, textAlign: "center" }}>{label}</Text>
+      <View style={{ width: sizing.roleCol, justifyContent: "center", borderRightWidth: 0.5, borderRightColor: BORDER }}>
+        <Text style={{ fontSize: sizing.roleLabelFontSize, textAlign: "center" }}>{label}</Text>
       </View>
       {METRICS.map((m, i) => (
-        <DataCell key={m.key} width={METRIC_COL} bold={kind === "diff"} last={i === METRICS.length - 1}>
+        <DataCell
+          key={m.key}
+          width={sizing.metricCol}
+          fontSize={sizing.dataFontSize}
+          paddingVertical={sizing.dataPaddingV}
+          bold={kind === "diff"}
+          last={i === METRICS.length - 1}
+        >
           {cells[i]}
         </DataCell>
       ))}
@@ -106,15 +165,33 @@ function SubRow({
   );
 }
 
-/** The restored per-pitch-type Current/Season/Difference table — one banded block per pitch type, matching the original Post Game Pitcher report's structure. Grid lines throughout: a line under every Current/Season/Diff row, and column dividers between every metric, so a dense table of numbers stays easy to track across. */
-export function PitchTypeTable({ comparisons }: { comparisons: PitchTypeComparison[] }) {
+/**
+ * The restored per-pitch-type Current/Season/Difference table — one banded
+ * block per pitch type, matching the original Post Game Pitcher report's
+ * structure. Grid lines throughout: a line under every Current/Season/Diff
+ * row, and column dividers between every metric, so a dense table of
+ * numbers stays easy to track across. `sizing` lets the page that embeds
+ * this table scale font size, row padding, and column widths to fill its
+ * own available space — see PitcherReportDocument's computeTableSizing.
+ */
+export function PitchTypeTable({ comparisons, sizing = DEFAULT_TABLE_SIZING }: { comparisons: PitchTypeComparison[]; sizing?: TableSizing }) {
   return (
     <View style={{ borderWidth: 1, borderColor: BORDER }}>
       <View style={{ flexDirection: "row", backgroundColor: "#2a2a2a" }}>
-        <HeaderCell width={LABEL_COL}>Pitch</HeaderCell>
-        <HeaderCell width={ROLE_COL}>{""}</HeaderCell>
+        <HeaderCell width={sizing.labelCol} fontSize={sizing.headerFontSize} paddingVertical={sizing.headerPaddingV}>
+          Pitch
+        </HeaderCell>
+        <HeaderCell width={sizing.roleCol} fontSize={sizing.headerFontSize} paddingVertical={sizing.headerPaddingV}>
+          {""}
+        </HeaderCell>
         {METRICS.map((m, i) => (
-          <HeaderCell key={m.key} width={METRIC_COL} last={i === METRICS.length - 1}>
+          <HeaderCell
+            key={m.key}
+            width={sizing.metricCol}
+            fontSize={sizing.headerFontSize}
+            paddingVertical={sizing.headerPaddingV}
+            last={i === METRICS.length - 1}
+          >
             {m.label}
           </HeaderCell>
         ))}
@@ -128,20 +205,21 @@ export function PitchTypeTable({ comparisons }: { comparisons: PitchTypeComparis
             pitchLabel={
               <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
                 <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: pitchTypeColor(c.pitchType) }} />
-                <Text style={{ fontSize: 6.5, fontWeight: 700 }}>{c.pitchType}</Text>
+                <Text style={{ fontSize: sizing.pitchLabelFontSize, fontWeight: 700 }}>{c.pitchType}</Text>
               </View>
             }
             comparison={c}
             showBottomBorder
+            sizing={sizing}
           />
-          <SubRow kind="season" label="Season" pitchLabel={null} comparison={c} showBottomBorder />
-          <SubRow kind="diff" label="Diff" pitchLabel={null} comparison={c} showBottomBorder={false} />
+          <SubRow kind="season" label="Season" pitchLabel={null} comparison={c} showBottomBorder sizing={sizing} />
+          <SubRow kind="diff" label="Diff" pitchLabel={null} comparison={c} showBottomBorder={false} sizing={sizing} />
         </View>
       ))}
 
       {comparisons.length === 0 && (
         <View style={{ padding: 6 }}>
-          <Text style={{ fontSize: 7 }}>No located pitches this session.</Text>
+          <Text style={{ fontSize: sizing.dataFontSize }}>No located pitches this session.</Text>
         </View>
       )}
     </View>

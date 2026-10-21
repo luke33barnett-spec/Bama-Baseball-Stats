@@ -55,6 +55,12 @@ function comparePitchTypeOrder(a: string, b: string): number {
   return a.localeCompare(b);
 }
 
+/** Fastball-family pitches (thrown near fastball velocity) — everything else (Slider, Curveball, Changeup, Splitter, and any other/unrecognized pitch type) counts as off-speed for Pre 2K O/S %. A pitch with no classification at all (pitchType === null) is excluded rather than assumed either way. */
+const FASTBALL_FAMILY = new Set(["Fastball", "Sinker", "Cutter"]);
+function isOffSpeed(pitchType: string | null): boolean {
+  return pitchType !== null && !FASTBALL_FAMILY.has(pitchType);
+}
+
 export interface ReportPoint {
   x: number;
   z: number;
@@ -371,9 +377,11 @@ function splitByBatterHand(rows: LocatedPitchRow[]): { L: ReportPoint[]; R: Repo
  * balls). LOO: of the innings this pitcher himself faced the inning's
  * leadoff batter (paOfInning === 1 on one of his own rows — an inning a
  * reliever enters mid-way never counts, since he never faced that inning's
- * leadoff man), the share where that batter was actually retired. Pre2K:
- * share of every pitch thrown — not PAs — while the count was still fewer
- * than 2 strikes.
+ * leadoff man), the share where that batter was actually retired. Pre 2K
+ * O/S %: of the off-speed pitches (everything but Fastball/Sinker/Cutter)
+ * thrown while the count was still fewer than 2 strikes, the share that
+ * were located in the zone — pitches with no location data are excluded
+ * from both the numerator and denominator rather than assumed either way.
  */
 export function buildPitcherReportData(
   rows: TrackmanPitcherRow[],
@@ -418,7 +426,10 @@ export function buildPitcherReportData(
     }
   }
 
-  const pre2kPitches = rows.filter((r) => r.strikes !== null && r.strikes < 2).length;
+  const pre2kOffSpeedLocated = rows.filter(
+    (r) => r.strikes !== null && r.strikes < 2 && isOffSpeed(r.pitchType) && r.plateSide !== null && r.plateHeight !== null
+  );
+  const pre2kOffSpeedInZone = pre2kOffSpeedLocated.filter((r) => isInZone(r.plateSide, r.plateHeight));
 
   const statLine: PitcherReportStatLine = {
     pitches: totalPitches,
@@ -427,7 +438,7 @@ export function buildPitcherReportData(
     fpsPct: pct(firstPitchStrikes, totalPAs),
     a3pPct: pct(a3pSatisfied, totalPAs),
     looPct: pct(leadoffOuts, leadoffPAs),
-    pre2kPct: pct(pre2kPitches, totalPitches),
+    pre2kPct: pct(pre2kOffSpeedInZone.length, pre2kOffSpeedLocated.length),
   };
 
   const locatedRows = rows.filter((r) => r.plateSide !== null && r.plateHeight !== null);

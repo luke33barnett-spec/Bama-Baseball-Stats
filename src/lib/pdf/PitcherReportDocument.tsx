@@ -194,7 +194,7 @@ export function PitcherReportDocument({ data }: { data: PitcherReportData }) {
             { label: "FPS %", value: fmtPct(s.fpsPct) },
             { label: "A3P %", value: fmtPct(s.a3pPct) },
             { label: "LOO %", value: fmtPct(s.looPct) },
-            { label: "Pre 2K %", value: fmtPct(s.pre2kPct) },
+            { label: "Pre 2K O/S %", value: fmtPct(s.pre2kPct) },
           ]}
         />
 

@@ -20,8 +20,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ date
     return NextResponse.json({ error: "Invalid date" }, { status: 400 });
   }
 
+  const roleParam = req.nextUrl.searchParams.get("role");
+  const roleFilter = roleParam === "hitting" || roleParam === "pitching" ? roleParam : null;
+
   const reports = await prisma.gameReport.findMany({
-    where: { sessionDate },
+    where: roleFilter ? { sessionDate, role: roleFilter } : { sessionDate },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -34,7 +37,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ date
   });
 
   if (reports.length === 0) {
-    return NextResponse.json({ error: "No reports found for this date" }, { status: 404 });
+    const label = roleFilter ? `${roleFilter} ` : "";
+    return NextResponse.json({ error: `No ${label}reports found for this date` }, { status: 404 });
   }
 
   // A player can have more than one report for the same date+role if a CSV
@@ -62,10 +66,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ date
   const merged = await mergeReportPdfs(latestPerPlayerRole.map((r) => new Uint8Array(r.pdf)));
 
   const dateLabel = sessionDate.toISOString().slice(0, 10);
+  const roleLabel = roleFilter === "hitting" ? "-Hitters" : roleFilter === "pitching" ? "-Pitchers" : "";
   return new NextResponse(new Uint8Array(merged), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="Reports-${dateLabel}.pdf"`,
+      "Content-Disposition": `attachment; filename="Reports-${dateLabel}${roleLabel}.pdf"`,
     },
   });
 }

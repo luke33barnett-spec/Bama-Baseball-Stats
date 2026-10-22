@@ -8,6 +8,32 @@ interface DateGroup {
   pitching: number;
 }
 
+function ExportLink({
+  dateKey,
+  role,
+  label,
+  enabled,
+}: {
+  dateKey: string;
+  role: "hitting" | "pitching" | null;
+  label: string;
+  enabled: boolean;
+}) {
+  if (!enabled) {
+    return (
+      <span className="btn btn-sm" style={{ opacity: 0.4, pointerEvents: "none" }}>
+        {label}
+      </span>
+    );
+  }
+  const href = role ? `/api/reports/export/${dateKey}?role=${role}` : `/api/reports/export/${dateKey}`;
+  return (
+    <a href={href} className="btn btn-sm btn-primary">
+      {label}
+    </a>
+  );
+}
+
 export default async function ReportsPage() {
   const reports = await prisma.gameReport.findMany({
     select: { sessionDate: true, role: true, playerId: true, createdAt: true },
@@ -43,7 +69,7 @@ export default async function ReportsPage() {
       <div className="page-header">
         <div className="eyebrow">Post Game Reports</div>
         <h1>Reports</h1>
-        <p className="subtitle">Export every hitter and pitcher report for one session as a single PDF, ready to print.</p>
+        <p className="subtitle">Export a session&apos;s reports — hitters, pitchers, or both — merged into one PDF, ready to print.</p>
       </div>
 
       <div className="card card-section">
@@ -55,7 +81,7 @@ export default async function ReportsPage() {
                 <th>Hitting</th>
                 <th>Pitching</th>
                 <th>Total</th>
-                <th></th>
+                <th>Export</th>
               </tr>
             </thead>
             <tbody>
@@ -66,9 +92,11 @@ export default async function ReportsPage() {
                   <td>{g.pitching}</td>
                   <td>{g.hitting + g.pitching}</td>
                   <td>
-                    <a href={`/api/reports/export/${g.dateKey}`} className="btn btn-sm btn-primary">
-                      Export All (PDF)
-                    </a>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <ExportLink dateKey={g.dateKey} role="hitting" label="Hitters" enabled={g.hitting > 0} />
+                      <ExportLink dateKey={g.dateKey} role="pitching" label="Pitchers" enabled={g.pitching > 0} />
+                      <ExportLink dateKey={g.dateKey} role={null} label="Both" enabled />
+                    </div>
                   </td>
                 </tr>
               ))}

@@ -1,8 +1,16 @@
 import { View, Text } from "@react-pdf/renderer";
 import { PitchTypeComparison, PitchTypeStatline } from "@/lib/gameReports";
-import { BORDER, CRIMSON_TINT, pitchTypeColor } from "@/lib/pdf/reportStyles";
+import { CRIMSON_TINT, pitchTypeColor } from "@/lib/pdf/reportStyles";
 
-const ROW_BORDER = "#e3dcd9"; // lighter than the pitch-type band divider (BORDER), for the Current/Season/Diff sub-row lines
+// Solid, dark grid lines throughout — the pitching coach wanted this table
+// easy to track across at a glance, more than the row-tint colors below
+// mattered on their own. GRID_HEAVY marks the lines that matter most (the
+// table's outer edge, and the break between one pitch type's block and the
+// next); GRID_LINE is for everything inside a block (columns, and the
+// Current/Season/Diff rows) — still clearly visible, just one step lighter
+// than the block dividers so those still read as the primary structure.
+const GRID_HEAVY = "#3a3632";
+const GRID_LINE = "#8a8178";
 
 /** Each of the three sub-rows gets its own fixed shade (grey/white/red), repeating every pitch-type block — not alternating per block — so a reader can tell Current from Season from Diff at a glance without reading the role label, the way the pre-web-app reports did. */
 const ROW_COLORS: Record<SubRowKind, string> = {
@@ -92,7 +100,7 @@ function HeaderCell({
   last?: boolean;
 }) {
   return (
-    <View style={{ width, borderRightWidth: last ? 0 : 0.5, borderRightColor: "#555" }}>
+    <View style={{ width, borderRightWidth: last ? 0 : 0.75, borderRightColor: GRID_LINE }}>
       <Text style={{ fontSize, color: "white", fontWeight: 700, textAlign: "center", paddingVertical }}>{children}</Text>
     </View>
   );
@@ -114,7 +122,7 @@ function DataCell({
   last?: boolean;
 }) {
   return (
-    <View style={{ width, paddingVertical, borderRightWidth: last ? 0 : 0.5, borderRightColor: BORDER }}>
+    <View style={{ width, paddingVertical, borderRightWidth: last ? 0 : 0.75, borderRightColor: GRID_LINE }}>
       <Text style={{ fontSize, fontWeight: bold ? 700 : 400, textAlign: "center" }}>{children}</Text>
     </View>
   );
@@ -151,16 +159,16 @@ function SubRow({
       style={{
         flexDirection: "row",
         backgroundColor: ROW_COLORS[kind],
-        borderBottomWidth: showBottomBorder ? 0.5 : 0,
-        borderBottomColor: ROW_BORDER,
+        borderBottomWidth: showBottomBorder ? 0.75 : 0,
+        borderBottomColor: GRID_LINE,
       }}
     >
       <View
-        style={{ width: sizing.labelCol, justifyContent: "center", borderRightWidth: 0.5, borderRightColor: BORDER, paddingLeft: 2 }}
+        style={{ width: sizing.labelCol, justifyContent: "center", borderRightWidth: 0.75, borderRightColor: GRID_LINE, paddingLeft: 2 }}
       >
         {pitchLabel}
       </View>
-      <View style={{ width: sizing.roleCol, justifyContent: "center", borderRightWidth: 0.5, borderRightColor: BORDER }}>
+      <View style={{ width: sizing.roleCol, justifyContent: "center", borderRightWidth: 0.75, borderRightColor: GRID_LINE }}>
         <Text style={{ fontSize: sizing.roleLabelFontSize, textAlign: "center" }}>{label}</Text>
       </View>
       {METRICS.map((m, i) => (
@@ -190,7 +198,7 @@ function SubRow({
  */
 export function PitchTypeTable({ comparisons, sizing = DEFAULT_TABLE_SIZING }: { comparisons: PitchTypeComparison[]; sizing?: TableSizing }) {
   return (
-    <View style={{ borderWidth: 1, borderColor: BORDER }}>
+    <View style={{ borderWidth: 1.5, borderColor: GRID_HEAVY }}>
       <View style={{ flexDirection: "row", backgroundColor: "#2a2a2a" }}>
         <HeaderCell width={sizing.labelCol} fontSize={sizing.headerFontSize} paddingVertical={sizing.headerPaddingV}>
           Pitch
@@ -212,7 +220,7 @@ export function PitchTypeTable({ comparisons, sizing = DEFAULT_TABLE_SIZING }: {
       </View>
 
       {comparisons.map((c) => (
-        <View key={c.pitchType} style={{ borderTopWidth: 1, borderTopColor: BORDER }}>
+        <View key={c.pitchType} style={{ borderTopWidth: 1.5, borderTopColor: GRID_HEAVY }}>
           <SubRow
             kind="current"
             label="Current"

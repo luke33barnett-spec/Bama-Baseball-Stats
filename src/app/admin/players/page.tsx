@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { createPlayer } from "./actions";
 import CsvUploadForm from "@/components/CsvUploadForm";
+import BatchCsvUploadForm from "@/components/BatchCsvUploadForm";
 import ImportRosterButton from "@/components/ImportRosterButton";
 import RosterCleanupPanel from "@/components/RosterCleanupPanel";
 import DeleteUploadButton from "@/components/DeleteUploadButton";
@@ -12,6 +13,11 @@ const DATA_TYPE_LABEL: Record<string, string> = {
   trackman_csv: "Trackman CSV",
   pitcher_report_pdf: "PDF report",
 };
+
+/** This is server-rendered, so a bare toLocaleString() would use the server's own runtime timezone (not the viewer's, and not necessarily Central) — pinned explicitly so every admin sees the same time regardless of where the server or their own browser happens to be. */
+function formatUploadedAt(d: Date): string {
+  return `${d.toLocaleString("en-US", { timeZone: "America/Chicago", dateStyle: "short", timeStyle: "short" })} CT`;
+}
 
 export default async function PlayersPage() {
   const players = await prisma.player.findMany({
@@ -88,6 +94,7 @@ export default async function PlayersPage() {
           <ImportRosterButton />
           <RosterCleanupPanel players={playersNotOnRoster} />
           <CsvUploadForm />
+          <BatchCsvUploadForm />
         </div>
       </div>
 
@@ -114,7 +121,7 @@ export default async function PlayersPage() {
                 <tr key={u.id}>
                   <td>{u.sourceFilename}</td>
                   <td>{DATA_TYPE_LABEL[u.dataType] ?? u.dataType}</td>
-                  <td>{u.uploadedAt.toLocaleString()}</td>
+                  <td>{formatUploadedAt(u.uploadedAt)}</td>
                   <td>
                     {u.pitchingGameEntries[0]
                       ? `${u.pitchingGameEntries[0].player.firstName} ${u.pitchingGameEntries[0].player.lastName}`

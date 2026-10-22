@@ -58,3 +58,26 @@ export function parseCsvRecords(text: string): Record<string, string>[] {
     return record;
   });
 }
+
+/**
+ * Earliest value in a Trackman CSV's "Date" column — used to sort files
+ * into chronological order before a batch import, since report generation
+ * isn't retroactive (a report's "season to date" numbers are computed once,
+ * from whatever's in the database at that moment, so an earlier session
+ * imported *after* a later one would leave that later report's season
+ * numbers permanently missing it). Trackman's Date column is already plain
+ * "YYYY-MM-DD" text, so a string comparison sorts correctly without parsing
+ * into a real Date. Pure string parsing, safe to call from the browser —
+ * this is how the batch upload form sorts files before uploading, without
+ * duplicating or drifting from the server's own row parsing.
+ */
+export function peekCsvDate(text: string): string | null {
+  const records = parseCsvRecords(text);
+  let earliest: string | null = null;
+  for (const r of records) {
+    const d = r["date"];
+    if (!d) continue;
+    if (earliest === null || d < earliest) earliest = d;
+  }
+  return earliest;
+}

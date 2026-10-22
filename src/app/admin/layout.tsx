@@ -20,6 +20,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <Link href="/admin/leaderboards" className="nav-link">
             Leaderboards
           </Link>
+          <Link href="/admin/reports" className="nav-link">
+            Reports
+          </Link>
           <LogoutButton />
         </div>
       </header>

@@ -4,6 +4,13 @@ import { BORDER, CRIMSON_TINT, pitchTypeColor } from "@/lib/pdf/reportStyles";
 
 const ROW_BORDER = "#e3dcd9"; // lighter than the pitch-type band divider (BORDER), for the Current/Season/Diff sub-row lines
 
+/** Each of the three sub-rows gets its own fixed shade (grey/white/red), repeating every pitch-type block — not alternating per block — so a reader can tell Current from Season from Diff at a glance without reading the role label, the way the pre-web-app reports did. */
+const ROW_COLORS: Record<SubRowKind, string> = {
+  current: "#f1ecea",
+  season: "#ffffff",
+  diff: CRIMSON_TINT,
+};
+
 export interface TableSizing {
   labelCol: number;
   roleCol: number;
@@ -140,7 +147,14 @@ function SubRow({
   const cells = cellsForRow(kind, comparison);
 
   return (
-    <View style={{ flexDirection: "row", borderBottomWidth: showBottomBorder ? 0.5 : 0, borderBottomColor: ROW_BORDER }}>
+    <View
+      style={{
+        flexDirection: "row",
+        backgroundColor: ROW_COLORS[kind],
+        borderBottomWidth: showBottomBorder ? 0.5 : 0,
+        borderBottomColor: ROW_BORDER,
+      }}
+    >
       <View
         style={{ width: sizing.labelCol, justifyContent: "center", borderRightWidth: 0.5, borderRightColor: BORDER, paddingLeft: 2 }}
       >
@@ -197,8 +211,8 @@ export function PitchTypeTable({ comparisons, sizing = DEFAULT_TABLE_SIZING }: {
         ))}
       </View>
 
-      {comparisons.map((c, i) => (
-        <View key={c.pitchType} style={{ backgroundColor: i % 2 === 0 ? "#ffffff" : CRIMSON_TINT, borderTopWidth: 1, borderTopColor: BORDER }}>
+      {comparisons.map((c) => (
+        <View key={c.pitchType} style={{ borderTopWidth: 1, borderTopColor: BORDER }}>
           <SubRow
             kind="current"
             label="Current"

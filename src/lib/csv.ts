@@ -60,24 +60,41 @@ export function parseCsvRecords(text: string): Record<string, string>[] {
 }
 
 /**
- * Earliest value in a Trackman CSV's "Date" column — used to sort files
- * into chronological order before a batch import, since report generation
- * isn't retroactive (a report's "season to date" numbers are computed once,
- * from whatever's in the database at that moment, so an earlier session
- * imported *after* a later one would leave that later report's season
- * numbers permanently missing it). Trackman's Date column is already plain
- * "YYYY-MM-DD" text, so a string comparison sorts correctly without parsing
- * into a real Date. Pure string parsing, safe to call from the browser —
- * this is how the batch upload form sorts files before uploading, without
- * duplicating or drifting from the server's own row parsing.
+ * Normalizes a Trackman "Date" column value to a zero-padded "YYYY-MM-DD"
+ * key that sorts chronologically as a plain string. Trackman's own export
+ * format isn't guaranteed to be one thing — real exports seen from this
+ * team have shown up as both ISO "YYYY-MM-DD" and US "M/D/YYYY" — and the
+ * two aren't interchangeable for sorting: "9/5/2026" vs. "10/3/2026" as raw
+ * strings orders October before September. Returns null for anything that
+ * doesn't match either shape rather than guessing.
+ */
+function toSortableDateKey(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const us = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (us) return `${us[3]}-${us[1].padStart(2, "0")}-${us[2].padStart(2, "0")}`;
+  return null;
+}
+
+/**
+ * Earliest date in a Trackman CSV's "Date" column, as a sortable
+ * "YYYY-MM-DD" key — used to sort files into chronological order before a
+ * batch import, since report generation isn't retroactive (a report's
+ * "season to date" numbers are computed once, from whatever's in the
+ * database at that moment, so an earlier session imported *after* a later
+ * one would leave that later report's season numbers permanently missing
+ * it). Pure string parsing, safe to call from the browser — this is how the
+ * batch upload form sorts files before uploading, without duplicating or
+ * drifting from the server's own row parsing.
  */
 export function peekCsvDate(text: string): string | null {
   const records = parseCsvRecords(text);
   let earliest: string | null = null;
   for (const r of records) {
-    const d = r["date"];
-    if (!d) continue;
-    if (earliest === null || d < earliest) earliest = d;
+    const key = toSortableDateKey(r["date"]);
+    if (!key) continue;
+    if (earliest === null || key < earliest) earliest = key;
   }
   return earliest;
 }

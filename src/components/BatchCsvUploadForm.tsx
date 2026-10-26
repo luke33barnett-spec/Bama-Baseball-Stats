@@ -27,7 +27,7 @@ function sortEntries(entries: FileEntry[]): FileEntry[] {
     if (a.date === null && b.date === null) return 0;
     if (a.date === null) return 1; // no detectable date — goes last, flagged for the admin rather than guessed at
     if (b.date === null) return -1;
-    return a.date.localeCompare(b.date); // Trackman's Date column is plain YYYY-MM-DD text — sorts correctly as a string
+    return a.date.localeCompare(b.date); // peekCsvDate already normalizes to a sortable YYYY-MM-DD key
   });
 }
 

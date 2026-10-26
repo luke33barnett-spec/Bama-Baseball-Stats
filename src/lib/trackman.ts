@@ -108,7 +108,6 @@ export interface TrackmanRow {
   date: string;
   batterId: string;
   batterName: string; // "Last, First"
-  batterSide: string | null; // "Left" / "Right" — this hitter's own batting side
   pitchType: string | null;
   pitchCall: string;
   playResult: string | null;
@@ -162,7 +161,6 @@ export function parseTrackmanRow(record: Record<string, string>): TrackmanRow | 
     date,
     batterId,
     batterName,
-    batterSide: record["batterside"] || null,
     pitchType,
     pitchCall,
     playResult: record["playresult"] && record["playresult"] !== "Undefined" ? record["playresult"] : null,

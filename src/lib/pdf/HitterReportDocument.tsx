@@ -104,13 +104,7 @@ export function HitterReportDocument({ data }: { data: HitterReportData }) {
           ].map(([label, pts]) => (
             <View key={label as string} style={{ alignItems: "center" }}>
               <Text style={{ fontSize: 7, fontWeight: 700, marginBottom: 2 }}>{label as string}</Text>
-              <ZoneBox
-                width={TOP_BOX_W}
-                height={TOP_BOX_H}
-                points={pts as HitterReportData["swingsByHand"]["L"]}
-                showPlate
-                battingSide={data.battingSide}
-              />
+              <ZoneBox width={TOP_BOX_W} height={TOP_BOX_H} points={pts as HitterReportData["swingsByHand"]["L"]} />
             </View>
           ))}
           <View style={{ alignItems: "center" }}>
@@ -141,14 +135,7 @@ export function HitterReportDocument({ data }: { data: HitterReportData }) {
                         <Text style={{ fontSize: 6.5, color: MUTED, textAlign: "center", marginBottom: 2 }}>
                           {pa.opponentName ?? "Unknown"} {pa.opponentHand ? `(${pa.opponentHand}HP)` : ""}
                         </Text>
-                        <ZoneBox
-                          width={paBoxW - 6}
-                          height={paBoxH - 6}
-                          points={pa.pitches}
-                          numbered
-                          showPlate
-                          battingSide={data.battingSide}
-                        />
+                        <ZoneBox width={paBoxW - 6} height={paBoxH - 6} points={pa.pitches} numbered />
                       </>
                     ) : (
                       <Text style={{ fontSize: 7, fontWeight: 700, textAlign: "center", marginTop: (paBoxH - 6) / 2 - 6 }}>Did Not Occur</Text>

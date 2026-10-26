@@ -6,69 +6,34 @@ import { PitchCallShape, pitchCallShape, pitchTypeColor } from "@/lib/pdf/report
 const MARKER_R = 2.6;
 
 // How much of the box's total height is given to the batter's-box/plate
-// diagram below the zone, for hitter reports only — purely illustrative
-// context for the hitting coach, drawn from a fixed schematic rather than
-// from plateToPct/the pitch-location domain, so it never touches where a
-// pitch marker or the zone outline itself gets plotted above it.
-const PLATE_STRIP_FRACTION = 0.24;
-const PLATE_COLOR = "#d6d1c8";
-const DIAGRAM_LINE = "#9b9b9b";
-const SILHOUETTE_COLOR = "#6b6b6b";
+// diagram below the zone — on every zone box, both reports — purely
+// illustrative context drawn from a fixed schematic rather than from
+// plateToPct/the pitch-location domain, so it never touches where a pitch
+// marker or the zone outline itself gets plotted above it.
+const PLATE_STRIP_FRACTION = 0.18;
+const DIAGRAM_LINE = "#3a3632";
 
-/**
- * Home plate + the two batter's boxes, viewed the same way every pitch
- * location box already is — a catcher's-eye look back out at the pitcher.
- * In that view the third-base side is on the viewer's left and the
- * first-base side is on the right (the batter faces the same way the
- * viewer does), and a right-handed batter always stands in the third-base
- * (left) box, a left-handed batter in the first-base (right) box — a fixed
- * rule, not something read off this session's data.
- */
-function PlateDiagram({ width, height, battingSide }: { width: number; height: number; battingSide?: "L" | "R" | null }) {
-  const cx = width / 2;
-  const topPad = height * 0.1;
-  const pointY = height - height * 0.08;
-  const phw = width * 0.16;
-  const cornerY = topPad + (pointY - topPad) * 0.55;
-
+/** Home plate + the two batter's boxes, drawn as plain outlines — no handedness, no fill, nothing data-driven. */
+function PlateDiagram({ width, height }: { width: number; height: number }) {
   const boxW = width * 0.22;
-  const boxGap = width * 0.025;
-  const leftBoxX = cx - phw - boxGap - boxW;
-  const rightBoxX = cx + phw + boxGap;
+  const boxH = height * 0.8;
+  const boxY = height - boxH;
 
-  const standsLeft = battingSide !== "L";
-  const silhouetteCx = (standsLeft ? leftBoxX : rightBoxX) + boxW / 2;
+  const phw = width * 0.17;
+  const topY = height * 0.08;
+  const pointY = height * 0.92;
 
   return (
     <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-      <Rect x={leftBoxX} y={topPad} width={boxW} height={pointY - topPad} fill="none" stroke={DIAGRAM_LINE} strokeWidth={0.6} strokeDasharray="2,1.5" />
-      <Rect x={rightBoxX} y={topPad} width={boxW} height={pointY - topPad} fill="none" stroke={DIAGRAM_LINE} strokeWidth={0.6} strokeDasharray="2,1.5" />
-
+      <Rect x={0} y={boxY} width={boxW} height={boxH} fill="none" stroke={DIAGRAM_LINE} strokeWidth={0.75} />
+      <Rect x={width - boxW} y={boxY} width={boxW} height={boxH} fill="none" stroke={DIAGRAM_LINE} strokeWidth={0.75} />
       <Polygon
-        points={`${cx - phw},${topPad} ${cx + phw},${topPad} ${cx + phw},${cornerY} ${cx},${pointY} ${cx - phw},${cornerY}`}
-        fill={PLATE_COLOR}
-        stroke="#4a4a4a"
-        strokeWidth={0.6}
+        points={`${width / 2 - phw},${topY} ${width / 2 + phw},${topY} ${width / 2},${pointY}`}
+        fill="none"
+        stroke={DIAGRAM_LINE}
+        strokeWidth={0.75}
       />
-
-      <BatterSilhouette cx={silhouetteCx} top={topPad + 1} bottom={pointY - 1} />
     </Svg>
-  );
-}
-
-function BatterSilhouette({ cx, top, bottom }: { cx: number; top: number; bottom: number }) {
-  const headR = Math.min((bottom - top) * 0.18, 3.2);
-  const headCy = top + headR;
-  const shoulderY = headCy + headR * 0.9;
-  const bodyHalfW = headR * 1.1;
-  return (
-    <>
-      <Polygon
-        points={`${cx - bodyHalfW * 0.6},${bottom} ${cx - bodyHalfW},${shoulderY} ${cx + bodyHalfW},${shoulderY} ${cx + bodyHalfW * 0.6},${bottom}`}
-        fill={SILHOUETTE_COLOR}
-      />
-      <Circle cx={cx} cy={headCy} r={headR} fill={SILHOUETTE_COLOR} />
-    </>
   );
 }
 
@@ -120,7 +85,9 @@ function Marker({ cx, cy, shape, color }: { cx: number; cy: number; shape: Pitch
  * by pitch type and shaped by pitch call) — not both. Sequence-number
  * labels (for `numbered`) are plain absolutely-positioned Text over the
  * Svg, not SVG text — react-pdf's in-SVG Text doesn't expose a font-size
- * prop, and this reads identically at these sizes.
+ * prop, and this reads identically at these sizes. Every box also carries a
+ * plain home-plate/batter's-box diagram in a strip at the bottom, carved
+ * out of the given `height` rather than added on top of it.
  */
 export function ZoneBox({
   width,
@@ -128,19 +95,14 @@ export function ZoneBox({
   heatMap,
   points,
   numbered = false,
-  showPlate = false,
-  battingSide = null,
 }: {
   width: number;
   height: number;
   heatMap?: HeatMapLayout;
   points?: ReportPoint[];
   numbered?: boolean;
-  /** Hitter reports only — draws a batter's-box/plate/silhouette diagram in a strip carved out of the bottom of this same box, never growing past the caller's own height. */
-  showPlate?: boolean;
-  battingSide?: "L" | "R" | null;
 }) {
-  const plateStripH = showPlate ? height * PLATE_STRIP_FRACTION : 0;
+  const plateStripH = height * PLATE_STRIP_FRACTION;
   const zoneH = height - plateStripH;
 
   return (
@@ -172,7 +134,7 @@ export function ZoneBox({
           })}
       </Svg>
 
-      {showPlate && <PlateDiagram width={width} height={plateStripH} battingSide={battingSide} />}
+      <PlateDiagram width={width} height={plateStripH} />
 
       {numbered &&
         points &&

@@ -8,7 +8,6 @@ import { SprayChart } from "@/lib/pdf/SprayChart";
 import { fmtNum, fmtPct } from "@/lib/pdf/reportFormat";
 import { BORDER, MUTED } from "@/lib/pdf/reportStyles";
 import { computeFillBoxWidth, computeFillLayout } from "@/lib/pdf/boxSizing";
-import { BOX_ASPECT } from "@/lib/reportHeatMap";
 
 // Landscape LETTER minus its own padding (kept in sync with the <Page>
 // style below) — both the top summary-box row and the per-PA grid below
@@ -21,6 +20,7 @@ const PAGE_PADDING = 22;
 const AVAILABLE_WIDTH = PAGE_WIDTH - PAGE_PADDING * 2;
 const AVAILABLE_HEIGHT = PAGE_HEIGHT - PAGE_PADDING * 2;
 const OLD_BOX_W = 95;
+const BOX_ASPECT = 110 / 95; // old portrait box's height:width ratio, kept for every zone box here
 
 const TOP_BOX_GAP = 10;
 const TOP_BOX_COUNT = 5; // Swings RHP/LHP, Whiffs RHP/LHP, Spray — always exactly these five

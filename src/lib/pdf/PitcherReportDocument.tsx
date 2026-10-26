@@ -1,10 +1,9 @@
 import { Document, Page, View, Text } from "@react-pdf/renderer";
 import { PitcherReportData, ReportPoint } from "@/lib/gameReports";
-import { computeLocationHeatMap } from "@/lib/reportHeatMap";
 import { ReportHeader } from "@/lib/pdf/ReportHeader";
 import { StatLineTable } from "@/lib/pdf/StatLineTable";
 import { PitchTypeTable, TableSizing, DEFAULT_TABLE_SIZING } from "@/lib/pdf/PitchTypeTable";
-import { ZoneBox } from "@/lib/pdf/ZoneBox";
+import { PitchLocationBox, PITCH_BOX_ASPECT, computePitchDensity } from "@/lib/pdf/PitchLocationBox";
 import { Legend } from "@/lib/pdf/Legend";
 import { fmtPct } from "@/lib/pdf/reportFormat";
 import { MUTED } from "@/lib/pdf/reportStyles";
@@ -20,7 +19,6 @@ const PAGE_HEIGHT = 612;
 const PAGE_PADDING = 22;
 const AVAILABLE_WIDTH = PAGE_WIDTH - PAGE_PADDING * 2;
 const AVAILABLE_HEIGHT = PAGE_HEIGHT - PAGE_PADDING * 2;
-const BOX_ASPECT = 1.15; // every zone box's height:width ratio throughout this report
 
 // Pitch-type table (page 1) — font size and column widths bumped by a fixed,
 // modest amount (not dynamic: "Curveball", the longest pitch-type name, is
@@ -75,7 +73,8 @@ function computeTableSizing(pitchTypeCount: number): TableSizing {
 // bigger rows instead of sitting in one skinny row with blank space below
 // it; MAX_LOCATION_BOX is still the ceiling either way.
 const MAX_LOCATION_BOX = 150;
-const MIN_LOCATION_BOX = 60; // legibility floor — only binds at 6-7 pitch types
+const MIN_LOCATION_BOX = 60; // preferred legibility floor — only binds at 6-7 pitch types
+const ABSOLUTE_MIN_LOCATION_BOX = 35; // true floor — below this the box isn't legible at all; overflow is worse, so this only bites for an implausible pitch-type count
 const LOCATION_GROUP_GAP = 14; // between one pitch type's group and the next, within a row
 const LOCATION_INNER_GAP = 4; // between a group's own Current/Season pair
 const LOCATION_LABEL_HEIGHT = 11; // one line of pitch-type label text + its marginBottom
@@ -103,7 +102,7 @@ const HAND_GAP = 4; // between vs RHH and vs LHH within one HandPair
 const METRIC_BLOCK_WIDTH = (AVAILABLE_WIDTH - METRIC_GAP) / 2;
 const PERIOD_BLOCK_WIDTH = (METRIC_BLOCK_WIDTH - PERIOD_GAP) / 2;
 const DOT_BOX = (PERIOD_BLOCK_WIDTH - HAND_GAP) / 2;
-const WHIFF_DAMAGE_HEIGHT = 9 /* metric label */ + 7 /* period label */ + DOT_BOX * BOX_ASPECT;
+const WHIFF_DAMAGE_HEIGHT = 9 /* metric label */ + 7 /* period label */ + DOT_BOX * PITCH_BOX_ASPECT;
 
 function rawLocationBoxWidth(count: number, perRow: number): number {
   return (AVAILABLE_WIDTH - (perRow - 1) * LOCATION_GROUP_GAP - perRow * LOCATION_INNER_GAP) / (perRow * 2);
@@ -129,11 +128,17 @@ function computeLocationLayout(count: number, heightBudget: number): LocationLay
   for (let perRow = 1; perRow <= count; perRow++) {
     const rows = Math.ceil(count / perRow);
     const widthBox = rawLocationBoxWidth(count, perRow);
-    const heightBox = (heightBudget - rows * LOCATION_LABEL_HEIGHT - (rows - 1) * LOCATION_ROW_GAP) / (rows * BOX_ASPECT);
+    const heightBox = (heightBudget - rows * LOCATION_LABEL_HEIGHT - (rows - 1) * LOCATION_ROW_GAP) / (rows * PITCH_BOX_ASPECT);
     const boxSize = Math.min(MAX_LOCATION_BOX, widthBox, heightBox);
     if (boxSize > best.boxSize) best = { boxSize, perRow };
   }
-  return { boxSize: Math.max(MIN_LOCATION_BOX, best.boxSize), perRow: best.perRow };
+  // best.boxSize is already safe (Math.min of the width and height budgets
+  // each iteration) — MIN_LOCATION_BOX used to be forced back on top of it
+  // here as a legibility floor, overflowing the page whenever every row
+  // configuration's height budget came in below it. ABSOLUTE_MIN_LOCATION_BOX
+  // is the real floor: just enough to keep the box from collapsing to
+  // nothing, for a pitch-type count implausible enough to need it.
+  return { boxSize: Math.max(ABSOLUTE_MIN_LOCATION_BOX, best.boxSize), perRow: best.perRow };
 }
 
 type ByHand = { L: ReportPoint[]; R: ReportPoint[] };
@@ -157,11 +162,11 @@ function HandPair({ label, byHand }: { label: string; byHand: ByHand }) {
       <View style={{ flexDirection: "row", gap: HAND_GAP }}>
         <View style={{ alignItems: "center" }}>
           <Text style={{ fontSize: 6, color: MUTED }}>vs RHH</Text>
-          <ZoneBox width={DOT_BOX} height={DOT_BOX * BOX_ASPECT} points={byHand.R} />
+          <PitchLocationBox width={DOT_BOX} height={DOT_BOX * PITCH_BOX_ASPECT} points={byHand.R} />
         </View>
         <View style={{ alignItems: "center" }}>
           <Text style={{ fontSize: 6, color: MUTED }}>vs LHH</Text>
-          <ZoneBox width={DOT_BOX} height={DOT_BOX * BOX_ASPECT} points={byHand.L} />
+          <PitchLocationBox width={DOT_BOX} height={DOT_BOX * PITCH_BOX_ASPECT} points={byHand.L} />
         </View>
       </View>
     </View>
@@ -221,11 +226,11 @@ export function PitcherReportDocument({ data }: { data: PitcherReportData }) {
                     <View style={{ flexDirection: "row", gap: LOCATION_INNER_GAP }}>
                       <View style={{ alignItems: "center" }}>
                         <Text style={{ fontSize: 6, color: MUTED, marginBottom: 1 }}>Current</Text>
-                        <ZoneBox width={locationBox} height={locationBox * BOX_ASPECT} heatMap={computeLocationHeatMap(data.locationCurrentByPitchType[type] ?? [])} />
+                        <PitchLocationBox width={locationBox} height={locationBox * PITCH_BOX_ASPECT} heatMap={computePitchDensity(data.locationCurrentByPitchType[type] ?? [])} />
                       </View>
                       <View style={{ alignItems: "center" }}>
                         <Text style={{ fontSize: 6, color: MUTED, marginBottom: 1 }}>Season</Text>
-                        <ZoneBox width={locationBox} height={locationBox * BOX_ASPECT} heatMap={computeLocationHeatMap(data.locationSeasonByPitchType[type] ?? [])} />
+                        <PitchLocationBox width={locationBox} height={locationBox * PITCH_BOX_ASPECT} heatMap={computePitchDensity(data.locationSeasonByPitchType[type] ?? [])} />
                       </View>
                     </View>
                   </View>

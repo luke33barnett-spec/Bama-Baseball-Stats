@@ -2,7 +2,7 @@ import { Document, Page, View, Text } from "@react-pdf/renderer";
 import { HitterReportData, PASequence } from "@/lib/gameReports";
 import { ReportHeader } from "@/lib/pdf/ReportHeader";
 import { StatLineTable } from "@/lib/pdf/StatLineTable";
-import { HitterZoneBox, HITTER_BOX_ASPECT } from "@/lib/pdf/HitterZoneBox";
+import { PitchLocationBox, PITCH_BOX_ASPECT } from "@/lib/pdf/PitchLocationBox";
 import { Legend } from "@/lib/pdf/Legend";
 import { SprayChart } from "@/lib/pdf/SprayChart";
 import { fmtNum, fmtPct } from "@/lib/pdf/reportFormat";
@@ -59,7 +59,7 @@ function computeSharedBoxWidth(paRows: number): number {
   const combinedBudget = AVAILABLE_HEIGHT - PAGE_CHROME_HEIGHT;
   const topRowFixed = TOP_ROW_LABEL_H + TOP_ROW_MARGIN;
   const paRowsFixed = paRows * (PA_CELL_CHROME + PA_ROW_GAP);
-  const heightFillW = (combinedBudget - topRowFixed - paRowsFixed) / (HITTER_BOX_ASPECT * (1 + paRows));
+  const heightFillW = (combinedBudget - topRowFixed - paRowsFixed) / (PITCH_BOX_ASPECT * (1 + paRows));
 
   // OLD_BOX_W is a *preferred* floor (readability), never a hard one — a
   // session with enough PAs to need 3+ rows must still fit on one page, so
@@ -76,7 +76,7 @@ export function HitterReportDocument({ data }: { data: HitterReportData }) {
 
   const paRowCount = Math.max(1, Math.ceil(data.paSequences.length / PA_PER_ROW));
   const BOX_W = computeSharedBoxWidth(paRowCount);
-  const BOX_H = BOX_W * HITTER_BOX_ASPECT;
+  const BOX_H = BOX_W * PITCH_BOX_ASPECT;
 
   const paRows: (PASequence | undefined)[][] = [];
   for (let i = 0; i < paRowCount * PA_PER_ROW; i += PA_PER_ROW) {
@@ -116,7 +116,7 @@ export function HitterReportDocument({ data }: { data: HitterReportData }) {
           ].map(([label, pts]) => (
             <View key={label as string} style={{ alignItems: "center" }}>
               <Text style={{ fontSize: 7, fontWeight: 700, marginBottom: 2 }}>{label as string}</Text>
-              <HitterZoneBox width={BOX_W} height={BOX_H} points={pts as HitterReportData["swingsByHand"]["L"]} />
+              <PitchLocationBox width={BOX_W} height={BOX_H} points={pts as HitterReportData["swingsByHand"]["L"]} />
             </View>
           ))}
           <View style={{ alignItems: "center" }}>
@@ -139,13 +139,13 @@ export function HitterReportDocument({ data }: { data: HitterReportData }) {
                     <Text style={{ fontSize: 6.5, color: MUTED, textAlign: "center", marginBottom: 2 }}>
                       {pa.opponentName ?? "Unknown"} {pa.opponentHand ? `(${pa.opponentHand}HP)` : ""}
                     </Text>
-                    <HitterZoneBox width={BOX_W - 6} height={(BOX_W - 6) * HITTER_BOX_ASPECT} points={pa.pitches} numbered />
+                    <PitchLocationBox width={BOX_W - 6} height={(BOX_W - 6) * PITCH_BOX_ASPECT} points={pa.pitches} numbered />
                   </>
                 ) : (
                   <>
                     <Text style={{ fontSize: 7, fontWeight: 700, textAlign: "center" }}>Did Not Occur</Text>
                     <Text style={{ fontSize: 6.5, textAlign: "center", marginBottom: 2 }}> </Text>
-                    <HitterZoneBox width={BOX_W - 6} height={(BOX_W - 6) * HITTER_BOX_ASPECT} />
+                    <PitchLocationBox width={BOX_W - 6} height={(BOX_W - 6) * PITCH_BOX_ASPECT} />
                   </>
                 )}
               </View>

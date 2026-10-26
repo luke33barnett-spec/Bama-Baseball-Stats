@@ -2,7 +2,7 @@ import { Document, Page, View, Text } from "@react-pdf/renderer";
 import { HitterReportData } from "@/lib/gameReports";
 import { ReportHeader } from "@/lib/pdf/ReportHeader";
 import { StatLineTable } from "@/lib/pdf/StatLineTable";
-import { ZoneBox } from "@/lib/pdf/ZoneBox";
+import { ZoneBox, PLATE_STRIP_RATIO, plateStripHeight } from "@/lib/pdf/ZoneBox";
 import { Legend } from "@/lib/pdf/Legend";
 import { SprayChart } from "@/lib/pdf/SprayChart";
 import { fmtNum, fmtPct } from "@/lib/pdf/reportFormat";
@@ -31,8 +31,9 @@ const TOP_BOX_W = computeFillBoxWidth(TOP_BOX_COUNT, {
   minBox: OLD_BOX_W,
   maxBox: 150,
 });
-const TOP_BOX_H = TOP_BOX_W * BOX_ASPECT;
-const TOP_BOX_ROW_HEIGHT = 11 /* label line */ + TOP_BOX_H + 4; /* row's own marginBottom */
+const TOP_BOX_H = TOP_BOX_W * BOX_ASPECT; // the zone's own height — ZoneBox's showPlate adds the diagram below this, not out of it
+const TOP_BOX_TOTAL_H = TOP_BOX_H + plateStripHeight(TOP_BOX_W); // what the row actually needs to reserve
+const TOP_BOX_ROW_HEIGHT = 11 /* label line */ + TOP_BOX_TOTAL_H + 4; /* row's own marginBottom */
 
 // Fixed vertical chrome before the PA grid — header, stat line table, and
 // legend. Calibrated against the actual rendered PDF (not hand-derived from
@@ -62,9 +63,10 @@ export function HitterReportDocument({ data }: { data: HitterReportData }) {
     heightBudget: paHeightBudget,
     labelHeight: PA_LABEL_HEIGHT,
     rowGap: PA_ROW_GAP,
-    aspect: BOX_ASPECT,
+    aspect: BOX_ASPECT + PLATE_STRIP_RATIO, // zone + the plate diagram below it, so the solver doesn't under-budget the row
   });
-  const paBoxH = paBoxW * BOX_ASPECT;
+  const paZoneH = paBoxW * BOX_ASPECT; // the zone's own height — passed to ZoneBox, which adds the diagram below it
+  const paBoxTotalH = paZoneH + plateStripHeight(paBoxW); // full cell footprint, for container/centering math
 
   const paRows: (typeof data.paSequences)[number][][] = [];
   for (let i = 0; i < data.paSequences.length; i += paPerRow) {
@@ -135,10 +137,10 @@ export function HitterReportDocument({ data }: { data: HitterReportData }) {
                         <Text style={{ fontSize: 6.5, color: MUTED, textAlign: "center", marginBottom: 2 }}>
                           {pa.opponentName ?? "Unknown"} {pa.opponentHand ? `(${pa.opponentHand}HP)` : ""}
                         </Text>
-                        <ZoneBox width={paBoxW - 6} height={paBoxH - 6} points={pa.pitches} numbered showPlate />
+                        <ZoneBox width={paBoxW - 6} height={paZoneH - 6} points={pa.pitches} numbered showPlate />
                       </>
                     ) : (
-                      <Text style={{ fontSize: 7, fontWeight: 700, textAlign: "center", marginTop: (paBoxH - 6) / 2 - 6 }}>Did Not Occur</Text>
+                      <Text style={{ fontSize: 7, fontWeight: 700, textAlign: "center", marginTop: (paBoxTotalH - 6) / 2 - 6 }}>Did Not Occur</Text>
                     )}
                   </View>
                 );

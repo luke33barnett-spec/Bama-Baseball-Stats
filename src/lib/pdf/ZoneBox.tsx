@@ -5,30 +5,47 @@ import { PitchCallShape, pitchCallShape, pitchTypeColor } from "@/lib/pdf/report
 
 const MARKER_R = 2.6;
 
-// How much of the box's total height is given to the batter's-box/plate
-// diagram below the zone, on hitter reports only — purely illustrative,
-// drawn from a fixed schematic rather than from plateToPct/the
-// pitch-location domain, so it never touches where a pitch marker or the
-// zone outline itself gets plotted above it. Kept small and plain —
-// outline-only, no fill, no handedness — at the coach's request.
-const PLATE_STRIP_FRACTION = 0.14;
+// Extra height a plate/batter's-box diagram adds *below* the zone, on
+// hitter reports only — scaled to the box's own width (not to whatever
+// height the zone itself needs), so the diagram always gets the same
+// uncrowded proportions and the zone above it is never squeezed out of its
+// own correct shape. Proportions (strip size, the gap above the diagram,
+// box/plate sizing) are measured directly off a real legacy Post Game
+// Report page the hitting coach confirmed as the target to match, not
+// guessed — see PR discussion. Purely illustrative, drawn from a fixed
+// schematic rather than from plateToPct/the pitch-location domain, so it
+// never touches where a pitch marker or the zone outline itself plots.
+export const PLATE_STRIP_RATIO = 0.42;
 const DIAGRAM_LINE = "#3a3632";
 
-function PlateDiagram({ width, height }: { width: number; height: number }) {
-  const boxW = width * 0.22;
-  const boxH = height * 0.8;
-  const boxY = height - boxH;
+/** Extra height (beyond the zone's own `height`) a ZoneBox with `showPlate` needs for a given `width` — callers fold this into their own row/page height budgets. */
+export function plateStripHeight(width: number): number {
+  return width * PLATE_STRIP_RATIO;
+}
 
-  const phw = width * 0.17;
-  const topY = height * 0.1;
-  const pointY = height * 0.9;
+function PlateDiagram({ width, height }: { width: number; height: number }) {
+  // `height` is the full strip (plateStripHeight) — roughly half of it is
+  // left blank, matching the gap above the diagram in the reference page,
+  // rather than butting the boxes right up against the zone above them.
+  const boxH = height * 0.45;
+  const boxY = height - boxH;
+  const boxW = width * 0.18;
+  // A small inset off the box's own left/right edges — without it, two
+  // zone boxes sitting right next to each other in a row (a small gap
+  // between them) make neighboring diagrams blend into one strip instead
+  // of reading as separate, since each one's batter's box would otherwise
+  // sit flush against the edge.
+  const edgeMargin = width * 0.04;
+
+  const plateH = boxH * 0.4;
+  const phw = width * 0.18;
 
   return (
     <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-      <Rect x={0} y={boxY} width={boxW} height={boxH} fill="none" stroke={DIAGRAM_LINE} strokeWidth={0.75} />
-      <Rect x={width - boxW} y={boxY} width={boxW} height={boxH} fill="none" stroke={DIAGRAM_LINE} strokeWidth={0.75} />
+      <Rect x={edgeMargin} y={boxY} width={boxW} height={boxH} fill="none" stroke={DIAGRAM_LINE} strokeWidth={0.75} />
+      <Rect x={width - edgeMargin - boxW} y={boxY} width={boxW} height={boxH} fill="none" stroke={DIAGRAM_LINE} strokeWidth={0.75} />
       <Polygon
-        points={`${width / 2 - phw},${topY} ${width / 2 + phw},${topY} ${width / 2},${pointY}`}
+        points={`${width / 2 - phw},${boxY} ${width / 2 + phw},${boxY} ${width / 2},${boxY + plateH}`}
         fill="none"
         stroke={DIAGRAM_LINE}
         strokeWidth={0.75}
@@ -85,10 +102,11 @@ function Marker({ cx, cy, shape, color }: { cx: number; cy: number; shape: Pitch
  * by pitch type and shaped by pitch call) — not both. Sequence-number
  * labels (for `numbered`) are plain absolutely-positioned Text over the
  * Svg, not SVG text — react-pdf's in-SVG Text doesn't expose a font-size
- * prop, and this reads identically at these sizes. `showPlate` adds a
- * batter's-box/plate diagram in a strip carved out of the bottom of this
- * same box (never growing past the caller's own height) — hitter reports
- * only, left off everywhere else.
+ * prop, and this reads identically at these sizes. `showPlate` draws a
+ * batter's-box/plate diagram in extra height *added below* the given
+ * `height` (see plateStripHeight) — the zone itself always renders at
+ * exactly the shape the caller asked for, never squeezed to make room.
+ * Hitter reports only; left off everywhere else.
  */
 export function ZoneBox({
   width,
@@ -105,34 +123,33 @@ export function ZoneBox({
   numbered?: boolean;
   showPlate?: boolean;
 }) {
-  const plateStripH = showPlate ? height * PLATE_STRIP_FRACTION : 0;
-  const zoneH = height - plateStripH;
+  const plateStripH = showPlate ? plateStripHeight(width) : 0;
 
   return (
-    <View style={{ width, height, position: "relative", flexDirection: "column" }}>
-      <Svg width={width} height={zoneH} viewBox={`0 0 ${width} ${zoneH}`}>
-        <Rect x={0} y={0} width={width} height={zoneH} fill="#fafafa" stroke="#ddd" strokeWidth={0.75} />
+    <View style={{ width, height: height + plateStripH, position: "relative", flexDirection: "column" }}>
+      <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+        <Rect x={0} y={0} width={width} height={height} fill="#fafafa" stroke="#ddd" strokeWidth={0.75} />
 
         {heatMap &&
           heatMap.cells.map((c, i) => (
             <Rect
               key={i}
               x={c.xPct * width}
-              y={c.yPct * zoneH}
+              y={c.yPct * height}
               width={c.wPct * width + 0.5}
-              height={c.hPct * zoneH + 0.5}
+              height={c.hPct * height + 0.5}
               fill={c.color}
               opacity={c.opacity}
             />
           ))}
 
-        <ZoneOutlineRects outline={heatMap ?? ZONE_OUTLINE} width={width} height={zoneH} />
+        <ZoneOutlineRects outline={heatMap ?? ZONE_OUTLINE} width={width} height={height} />
 
         {points &&
           points.map((p, i) => {
             const { xPct, yPct } = plateToPct(p.x, p.z);
             return (
-              <Marker key={i} cx={xPct * width} cy={yPct * zoneH} shape={pitchCallShape(p.pitchCall)} color={pitchTypeColor(p.pitchType)} />
+              <Marker key={i} cx={xPct * width} cy={yPct * height} shape={pitchCallShape(p.pitchCall)} color={pitchTypeColor(p.pitchType)} />
             );
           })}
       </Svg>
@@ -149,7 +166,7 @@ export function ZoneBox({
               style={{
                 position: "absolute",
                 left: xPct * width + MARKER_R + 1,
-                top: yPct * zoneH - MARKER_R - 1,
+                top: yPct * height - MARKER_R - 1,
                 fontSize: 5.5,
                 color: "#1a1a1a",
               }}

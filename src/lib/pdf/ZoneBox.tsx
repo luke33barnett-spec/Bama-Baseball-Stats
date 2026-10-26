@@ -3,58 +3,10 @@ import { ReportPoint } from "@/lib/gameReports";
 import { HeatMapLayout, ZONE_OUTLINE, plateToPct } from "@/lib/reportHeatMap";
 import { PitchCallShape, pitchCallShape, pitchTypeColor } from "@/lib/pdf/reportStyles";
 
-const MARKER_R = 2.6;
+export const MARKER_R = 2.6;
 
-// Extra height a plate/batter's-box diagram adds *below* the zone, on
-// hitter reports only — scaled to the box's own width (not to whatever
-// height the zone itself needs), so the diagram always gets the same
-// uncrowded proportions and the zone above it is never squeezed out of its
-// own correct shape. Proportions (strip size, the gap above the diagram,
-// box/plate sizing) are measured directly off a real legacy Post Game
-// Report page the hitting coach confirmed as the target to match, not
-// guessed — see PR discussion. Purely illustrative, drawn from a fixed
-// schematic rather than from plateToPct/the pitch-location domain, so it
-// never touches where a pitch marker or the zone outline itself plots.
-export const PLATE_STRIP_RATIO = 0.42;
-const DIAGRAM_LINE = "#3a3632";
-
-/** Extra height (beyond the zone's own `height`) a ZoneBox with `showPlate` needs for a given `width` — callers fold this into their own row/page height budgets. */
-export function plateStripHeight(width: number): number {
-  return width * PLATE_STRIP_RATIO;
-}
-
-function PlateDiagram({ width, height }: { width: number; height: number }) {
-  // `height` is the full strip (plateStripHeight) — roughly half of it is
-  // left blank, matching the gap above the diagram in the reference page,
-  // rather than butting the boxes right up against the zone above them.
-  const boxH = height * 0.45;
-  const boxY = height - boxH;
-  const boxW = width * 0.18;
-  // A small inset off the box's own left/right edges — without it, two
-  // zone boxes sitting right next to each other in a row (a small gap
-  // between them) make neighboring diagrams blend into one strip instead
-  // of reading as separate, since each one's batter's box would otherwise
-  // sit flush against the edge.
-  const edgeMargin = width * 0.04;
-
-  const plateH = boxH * 0.4;
-  const phw = width * 0.18;
-
-  return (
-    <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-      <Rect x={edgeMargin} y={boxY} width={boxW} height={boxH} fill="none" stroke={DIAGRAM_LINE} strokeWidth={0.75} />
-      <Rect x={width - edgeMargin - boxW} y={boxY} width={boxW} height={boxH} fill="none" stroke={DIAGRAM_LINE} strokeWidth={0.75} />
-      <Polygon
-        points={`${width / 2 - phw},${boxY} ${width / 2 + phw},${boxY} ${width / 2},${boxY + plateH}`}
-        fill="none"
-        stroke={DIAGRAM_LINE}
-        strokeWidth={0.75}
-      />
-    </Svg>
-  );
-}
-
-function Marker({ cx, cy, shape, color }: { cx: number; cy: number; shape: PitchCallShape; color: string }) {
+/** One pitch marker — shared with HitterZoneBox so both reports draw the same shapes for the same pitch calls. */
+export function Marker({ cx, cy, shape, color }: { cx: number; cy: number; shape: PitchCallShape; color: string }) {
   const stroke = "#1a1a1a";
   const strokeWidth = 0.4;
   switch (shape) {
@@ -96,17 +48,17 @@ function Marker({ cx, cy, shape, color }: { cx: number; cy: number; shape: Pitch
 
 /**
  * One small strike-zone box — the shared building block behind every zone
- * chart in a report (hitter Swings/Whiffs, pitcher per-pitch-type location,
- * pitcher Whiffs/Damage, hitter per-PA sequence). Give it either `heatMap`
- * (a density field from reportHeatMap.ts) or `points` (plain dots, colored
- * by pitch type and shaped by pitch call) — not both. Sequence-number
- * labels (for `numbered`) are plain absolutely-positioned Text over the
- * Svg, not SVG text — react-pdf's in-SVG Text doesn't expose a font-size
- * prop, and this reads identically at these sizes. `showPlate` draws a
- * batter's-box/plate diagram in extra height *added below* the given
- * `height` (see plateStripHeight) — the zone itself always renders at
- * exactly the shape the caller asked for, never squeezed to make room.
- * Hitter reports only; left off everywhere else.
+ * chart in the pitcher report (per-pitch-type location, Whiffs & Damage).
+ * Give it either `heatMap` (a density field from reportHeatMap.ts) or
+ * `points` (plain dots, colored by pitch type and shaped by pitch call) —
+ * not both. Sequence-number labels (for `numbered`) are plain
+ * absolutely-positioned Text over the Svg, not SVG text — react-pdf's
+ * in-SVG Text doesn't expose a font-size prop, and this reads identically
+ * at these sizes.
+ *
+ * The hitter report uses its own HitterZoneBox instead (different zone
+ * geometry, plus a home-plate/batter's-box diagram) — this component and
+ * its reportHeatMap.ts domain are pitcher-report only.
  */
 export function ZoneBox({
   width,
@@ -114,19 +66,15 @@ export function ZoneBox({
   heatMap,
   points,
   numbered = false,
-  showPlate = false,
 }: {
   width: number;
   height: number;
   heatMap?: HeatMapLayout;
   points?: ReportPoint[];
   numbered?: boolean;
-  showPlate?: boolean;
 }) {
-  const plateStripH = showPlate ? plateStripHeight(width) : 0;
-
   return (
-    <View style={{ width, height: height + plateStripH, position: "relative", flexDirection: "column" }}>
+    <View style={{ width, height, position: "relative" }}>
       <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
         <Rect x={0} y={0} width={width} height={height} fill="#fafafa" stroke="#ddd" strokeWidth={0.75} />
 
@@ -153,8 +101,6 @@ export function ZoneBox({
             );
           })}
       </Svg>
-
-      {showPlate && <PlateDiagram width={width} height={plateStripH} />}
 
       {numbered &&
         points &&

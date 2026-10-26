@@ -1,76 +1,86 @@
 import { Document, Page, View, Text } from "@react-pdf/renderer";
-import { HitterReportData } from "@/lib/gameReports";
+import { HitterReportData, PASequence } from "@/lib/gameReports";
 import { ReportHeader } from "@/lib/pdf/ReportHeader";
 import { StatLineTable } from "@/lib/pdf/StatLineTable";
-import { ZoneBox, PLATE_STRIP_RATIO, plateStripHeight } from "@/lib/pdf/ZoneBox";
+import { HitterZoneBox, HITTER_BOX_ASPECT } from "@/lib/pdf/HitterZoneBox";
 import { Legend } from "@/lib/pdf/Legend";
 import { SprayChart } from "@/lib/pdf/SprayChart";
 import { fmtNum, fmtPct } from "@/lib/pdf/reportFormat";
 import { BORDER, MUTED } from "@/lib/pdf/reportStyles";
-import { computeFillBoxWidth, computeFillLayout } from "@/lib/pdf/boxSizing";
+import { computeFillBoxWidth } from "@/lib/pdf/boxSizing";
 
 // Landscape LETTER minus its own padding (kept in sync with the <Page>
-// style below) — both the top summary-box row and the per-PA grid below
-// size their boxes to fill this width, growing them when there's less
-// content instead of leaving blank space, and never shrinking below the
-// old portrait page's box size.
+// style below) — the top summary-box row and the per-PA grid below share
+// one box size (see BOX_W below) so both rows visually match, and never
+// shrink below the old portrait page's box size.
 const PAGE_WIDTH = 792;
 const PAGE_HEIGHT = 612;
 const PAGE_PADDING = 22;
 const AVAILABLE_WIDTH = PAGE_WIDTH - PAGE_PADDING * 2;
 const AVAILABLE_HEIGHT = PAGE_HEIGHT - PAGE_PADDING * 2;
-const OLD_BOX_W = 95;
-const BOX_ASPECT = 110 / 95; // old portrait box's height:width ratio, kept for every zone box here
+const OLD_BOX_W = 95; // preferred floor — shrinking below this is a last resort, not the common case
+const ABSOLUTE_MIN_W = 40; // true floor — below this the diagram isn't legible at all; overflow is worse, so this only bites for an implausibly high PA count
+const MAX_BOX_W = 150;
 
 const TOP_BOX_GAP = 10;
 const TOP_BOX_COUNT = 5; // Swings RHP/LHP, Whiffs RHP/LHP, Spray — always exactly these five
-const TOP_BOX_W = computeFillBoxWidth(TOP_BOX_COUNT, {
-  availableWidth: AVAILABLE_WIDTH,
-  maxPerRow: TOP_BOX_COUNT,
-  gap: TOP_BOX_GAP,
-  minBox: OLD_BOX_W,
-  maxBox: 150,
-});
-const TOP_BOX_H = TOP_BOX_W * BOX_ASPECT; // the zone's own height — ZoneBox's showPlate adds the diagram below this, not out of it
-const TOP_BOX_TOTAL_H = TOP_BOX_H + plateStripHeight(TOP_BOX_W); // what the row actually needs to reserve
-const TOP_BOX_ROW_HEIGHT = 11 /* label line */ + TOP_BOX_TOTAL_H + 4; /* row's own marginBottom */
+const TOP_ROW_LABEL_H = 11; // label line above each top-row box
+const TOP_ROW_MARGIN = 4; // row's own marginBottom
 
-// Fixed vertical chrome before the PA grid — header, stat line table, and
-// legend. Calibrated against the actual rendered PDF (not hand-derived from
+const PA_GAP = 8;
+const PA_ROW_GAP = 8; // vertical gap above each PA row (including the first)
+const PA_PER_ROW = 5; // always exactly 5 — short of 5 real PAs, pad with "Did Not Occur" boxes so every row matches the top row's width
+const PA_CELL_CHROME = 2 /* top+bottom border */ + 3 /* paddingTop */ + 4 /* paddingBottom */ + 15; /* two label lines */
+
+// Fixed vertical chrome before the top box row — header and stat line
+// table. Calibrated against the actual rendered PDF (not hand-derived from
 // react-pdf's font metrics, which aren't precisely known ahead of time).
-// Includes a real safety margin: the analogous pitcher-report estimate left
+// Includes a real safety margin: an earlier, tighter estimate here left
 // only ~2pt of slack and overflowed onto an extra page for some real data.
 const PAGE_CHROME_HEIGHT = 125 + 40;
 
-const PA_GAP = 8;
-const PA_ROW_GAP = 8; // vertical gap between wrapped PA rows
-const PA_LABEL_HEIGHT = 15; // PA/opponent label lines above each zone box
-const PA_MAX_PER_ROW = 7;
-const PA_BOX_MAX = 190;
+/**
+ * One box size shared by the top row and every PA row, picked so that the
+ * top row plus however many PA rows this session needs (always PA_PER_ROW
+ * wide, so a low-PA game still reserves the same vertical space a high-PA
+ * one would for that many rows) fits within the page — the box never grows
+ * past what the width alone would allow (computeFillBoxWidth's result),
+ * and shrinks below that only when enough PA rows are needed to require it.
+ */
+function computeSharedBoxWidth(paRows: number): number {
+  const widthFillW = computeFillBoxWidth(TOP_BOX_COUNT, {
+    availableWidth: AVAILABLE_WIDTH,
+    maxPerRow: TOP_BOX_COUNT,
+    gap: TOP_BOX_GAP,
+    minBox: OLD_BOX_W,
+    maxBox: MAX_BOX_W,
+  });
+
+  const combinedBudget = AVAILABLE_HEIGHT - PAGE_CHROME_HEIGHT;
+  const topRowFixed = TOP_ROW_LABEL_H + TOP_ROW_MARGIN;
+  const paRowsFixed = paRows * (PA_CELL_CHROME + PA_ROW_GAP);
+  const heightFillW = (combinedBudget - topRowFixed - paRowsFixed) / (HITTER_BOX_ASPECT * (1 + paRows));
+
+  // OLD_BOX_W is a *preferred* floor (readability), never a hard one — a
+  // session with enough PAs to need 3+ rows must still fit on one page, so
+  // the height budget wins over it when the two disagree. ABSOLUTE_MIN_W is
+  // the real floor: below it the diagram stops being legible at all, which
+  // a report with an implausible number of PAs could otherwise hit.
+  const preferred = Math.max(OLD_BOX_W, Math.min(widthFillW, heightFillW));
+  return Math.max(ABSOLUTE_MIN_W, Math.min(preferred, widthFillW, heightFillW));
+}
 
 export function HitterReportDocument({ data }: { data: HitterReportData }) {
   const s = data.statLine;
   const pitchTypes = [...new Set([...data.swingsByHand.L, ...data.swingsByHand.R, ...data.whiffsByHand.L, ...data.whiffsByHand.R].map((p) => p.pitchType).filter((t): t is string => !!t))].sort();
 
-  const paCount = data.paSequences.length;
-  const paHeightBudget = AVAILABLE_HEIGHT - PAGE_CHROME_HEIGHT - TOP_BOX_ROW_HEIGHT;
-  const { boxSize: paBoxW, perRow: paPerRow } = computeFillLayout(paCount, {
-    availableWidth: AVAILABLE_WIDTH,
-    maxPerRow: PA_MAX_PER_ROW,
-    gap: PA_GAP,
-    minBox: OLD_BOX_W,
-    maxBox: PA_BOX_MAX,
-    heightBudget: paHeightBudget,
-    labelHeight: PA_LABEL_HEIGHT,
-    rowGap: PA_ROW_GAP,
-    aspect: BOX_ASPECT + PLATE_STRIP_RATIO, // zone + the plate diagram below it, so the solver doesn't under-budget the row
-  });
-  const paZoneH = paBoxW * BOX_ASPECT; // the zone's own height — passed to ZoneBox, which adds the diagram below it
-  const paBoxTotalH = paZoneH + plateStripHeight(paBoxW); // full cell footprint, for container/centering math
+  const paRowCount = Math.max(1, Math.ceil(data.paSequences.length / PA_PER_ROW));
+  const BOX_W = computeSharedBoxWidth(paRowCount);
+  const BOX_H = BOX_W * HITTER_BOX_ASPECT;
 
-  const paRows: (typeof data.paSequences)[number][][] = [];
-  for (let i = 0; i < data.paSequences.length; i += paPerRow) {
-    paRows.push(data.paSequences.slice(i, i + paPerRow));
+  const paRows: (PASequence | undefined)[][] = [];
+  for (let i = 0; i < paRowCount * PA_PER_ROW; i += PA_PER_ROW) {
+    paRows.push(Array.from({ length: PA_PER_ROW }, (_, j) => data.paSequences[i + j]));
   }
 
   return (
@@ -97,7 +107,7 @@ export function HitterReportDocument({ data }: { data: HitterReportData }) {
           ]}
         />
 
-        <View style={{ flexDirection: "row", gap: TOP_BOX_GAP, marginBottom: 4 }}>
+        <View style={{ flexDirection: "row", gap: TOP_BOX_GAP, marginBottom: TOP_ROW_MARGIN }}>
           {[
             ["Swings vs RHP", data.swingsByHand.R],
             ["Swings vs LHP", data.swingsByHand.L],
@@ -106,48 +116,42 @@ export function HitterReportDocument({ data }: { data: HitterReportData }) {
           ].map(([label, pts]) => (
             <View key={label as string} style={{ alignItems: "center" }}>
               <Text style={{ fontSize: 7, fontWeight: 700, marginBottom: 2 }}>{label as string}</Text>
-              <ZoneBox width={TOP_BOX_W} height={TOP_BOX_H} points={pts as HitterReportData["swingsByHand"]["L"]} showPlate />
+              <HitterZoneBox width={BOX_W} height={BOX_H} points={pts as HitterReportData["swingsByHand"]["L"]} />
             </View>
           ))}
           <View style={{ alignItems: "center" }}>
             <Text style={{ fontSize: 7, fontWeight: 700, marginBottom: 2 }}>Exit Velocity Spray</Text>
-            <SprayChart width={TOP_BOX_W} height={TOP_BOX_H} points={data.spray} />
+            <SprayChart width={BOX_W} height={BOX_H} points={data.spray} />
           </View>
         </View>
 
         <Legend pitchTypes={pitchTypes} />
 
-        {paCount === 0 ? (
-          <Text style={{ fontSize: 8, color: MUTED, marginTop: 6 }}>No plate appearances recorded this session.</Text>
-        ) : (
-          paRows.map((row, rowIdx) => (
-            <View key={rowIdx} style={{ flexDirection: "row", gap: PA_GAP, marginTop: PA_ROW_GAP }}>
-              {Array.from({ length: paPerRow }).map((_, colIdx) => {
-                const pa = row[colIdx];
-                return (
-                  <View
-                    key={colIdx}
-                    style={{ alignItems: "center", width: paBoxW, borderWidth: 1, borderColor: BORDER, paddingTop: 3, paddingBottom: 4 }}
-                  >
-                    {pa ? (
-                      <>
-                        <Text style={{ fontSize: 7, fontWeight: 700, textAlign: "center" }}>
-                          PA: {pa.paNumber} {pa.resultLabel}
-                        </Text>
-                        <Text style={{ fontSize: 6.5, color: MUTED, textAlign: "center", marginBottom: 2 }}>
-                          {pa.opponentName ?? "Unknown"} {pa.opponentHand ? `(${pa.opponentHand}HP)` : ""}
-                        </Text>
-                        <ZoneBox width={paBoxW - 6} height={paZoneH - 6} points={pa.pitches} numbered showPlate />
-                      </>
-                    ) : (
-                      <Text style={{ fontSize: 7, fontWeight: 700, textAlign: "center", marginTop: (paBoxTotalH - 6) / 2 - 6 }}>Did Not Occur</Text>
-                    )}
-                  </View>
-                );
-              })}
-            </View>
-          ))
-        )}
+        {paRows.map((row, rowIdx) => (
+          <View key={rowIdx} style={{ flexDirection: "row", gap: PA_GAP, marginTop: PA_ROW_GAP }}>
+            {row.map((pa, colIdx) => (
+              <View key={colIdx} style={{ alignItems: "center", width: BOX_W, borderWidth: 1, borderColor: BORDER, paddingTop: 3, paddingBottom: 4 }}>
+                {pa ? (
+                  <>
+                    <Text style={{ fontSize: 7, fontWeight: 700, textAlign: "center" }}>
+                      PA: {pa.paNumber} {pa.resultLabel}
+                    </Text>
+                    <Text style={{ fontSize: 6.5, color: MUTED, textAlign: "center", marginBottom: 2 }}>
+                      {pa.opponentName ?? "Unknown"} {pa.opponentHand ? `(${pa.opponentHand}HP)` : ""}
+                    </Text>
+                    <HitterZoneBox width={BOX_W - 6} height={(BOX_W - 6) * HITTER_BOX_ASPECT} points={pa.pitches} numbered />
+                  </>
+                ) : (
+                  <>
+                    <Text style={{ fontSize: 7, fontWeight: 700, textAlign: "center" }}>Did Not Occur</Text>
+                    <Text style={{ fontSize: 6.5, textAlign: "center", marginBottom: 2 }}> </Text>
+                    <HitterZoneBox width={BOX_W - 6} height={(BOX_W - 6) * HITTER_BOX_ASPECT} />
+                  </>
+                )}
+              </View>
+            ))}
+          </View>
+        ))}
       </Page>
     </Document>
   );

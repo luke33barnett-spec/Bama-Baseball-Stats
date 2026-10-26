@@ -140,6 +140,8 @@ export interface HitterReportData {
   whiffsByHand: { L: ReportPoint[]; R: ReportPoint[] };
   spray: SprayPoint[];
   paSequences: PASequence[];
+  /** This hitter's own batting side for the session — decorative use only (which batter's box a report's silhouette stands in), not a switch-hitter tracker. */
+  battingSide: "L" | "R" | null;
 }
 
 function splitByPitcherHand(rows: TrackmanRow[]): { L: ReportPoint[]; R: ReportPoint[] } {
@@ -223,6 +225,7 @@ export function buildHitterReportData(rows: TrackmanRow[], playerName: string, s
     whiffsByHand: splitByPitcherHand(whiffs),
     spray,
     paSequences,
+    battingSide: normalizeHand(rows.find((r) => r.batterSide)?.batterSide),
   };
 }
 

@@ -5,6 +5,73 @@ import { PitchCallShape, pitchCallShape, pitchTypeColor } from "@/lib/pdf/report
 
 const MARKER_R = 2.6;
 
+// How much of the box's total height is given to the batter's-box/plate
+// diagram below the zone, for hitter reports only — purely illustrative
+// context for the hitting coach, drawn from a fixed schematic rather than
+// from plateToPct/the pitch-location domain, so it never touches where a
+// pitch marker or the zone outline itself gets plotted above it.
+const PLATE_STRIP_FRACTION = 0.24;
+const PLATE_COLOR = "#d6d1c8";
+const DIAGRAM_LINE = "#9b9b9b";
+const SILHOUETTE_COLOR = "#6b6b6b";
+
+/**
+ * Home plate + the two batter's boxes, viewed the same way every pitch
+ * location box already is — a catcher's-eye look back out at the pitcher.
+ * In that view the third-base side is on the viewer's left and the
+ * first-base side is on the right (the batter faces the same way the
+ * viewer does), and a right-handed batter always stands in the third-base
+ * (left) box, a left-handed batter in the first-base (right) box — a fixed
+ * rule, not something read off this session's data.
+ */
+function PlateDiagram({ width, height, battingSide }: { width: number; height: number; battingSide?: "L" | "R" | null }) {
+  const cx = width / 2;
+  const topPad = height * 0.1;
+  const pointY = height - height * 0.08;
+  const phw = width * 0.16;
+  const cornerY = topPad + (pointY - topPad) * 0.55;
+
+  const boxW = width * 0.22;
+  const boxGap = width * 0.025;
+  const leftBoxX = cx - phw - boxGap - boxW;
+  const rightBoxX = cx + phw + boxGap;
+
+  const standsLeft = battingSide !== "L";
+  const silhouetteCx = (standsLeft ? leftBoxX : rightBoxX) + boxW / 2;
+
+  return (
+    <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+      <Rect x={leftBoxX} y={topPad} width={boxW} height={pointY - topPad} fill="none" stroke={DIAGRAM_LINE} strokeWidth={0.6} strokeDasharray="2,1.5" />
+      <Rect x={rightBoxX} y={topPad} width={boxW} height={pointY - topPad} fill="none" stroke={DIAGRAM_LINE} strokeWidth={0.6} strokeDasharray="2,1.5" />
+
+      <Polygon
+        points={`${cx - phw},${topPad} ${cx + phw},${topPad} ${cx + phw},${cornerY} ${cx},${pointY} ${cx - phw},${cornerY}`}
+        fill={PLATE_COLOR}
+        stroke="#4a4a4a"
+        strokeWidth={0.6}
+      />
+
+      <BatterSilhouette cx={silhouetteCx} top={topPad + 1} bottom={pointY - 1} />
+    </Svg>
+  );
+}
+
+function BatterSilhouette({ cx, top, bottom }: { cx: number; top: number; bottom: number }) {
+  const headR = Math.min((bottom - top) * 0.18, 3.2);
+  const headCy = top + headR;
+  const shoulderY = headCy + headR * 0.9;
+  const bodyHalfW = headR * 1.1;
+  return (
+    <>
+      <Polygon
+        points={`${cx - bodyHalfW * 0.6},${bottom} ${cx - bodyHalfW},${shoulderY} ${cx + bodyHalfW},${shoulderY} ${cx + bodyHalfW * 0.6},${bottom}`}
+        fill={SILHOUETTE_COLOR}
+      />
+      <Circle cx={cx} cy={headCy} r={headR} fill={SILHOUETTE_COLOR} />
+    </>
+  );
+}
+
 function Marker({ cx, cy, shape, color }: { cx: number; cy: number; shape: PitchCallShape; color: string }) {
   const stroke = "#1a1a1a";
   const strokeWidth = 0.4;
@@ -61,41 +128,51 @@ export function ZoneBox({
   heatMap,
   points,
   numbered = false,
+  showPlate = false,
+  battingSide = null,
 }: {
   width: number;
   height: number;
   heatMap?: HeatMapLayout;
   points?: ReportPoint[];
   numbered?: boolean;
+  /** Hitter reports only — draws a batter's-box/plate/silhouette diagram in a strip carved out of the bottom of this same box, never growing past the caller's own height. */
+  showPlate?: boolean;
+  battingSide?: "L" | "R" | null;
 }) {
+  const plateStripH = showPlate ? height * PLATE_STRIP_FRACTION : 0;
+  const zoneH = height - plateStripH;
+
   return (
-    <View style={{ width, height, position: "relative" }}>
-      <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-        <Rect x={0} y={0} width={width} height={height} fill="#fafafa" stroke="#ddd" strokeWidth={0.75} />
+    <View style={{ width, height, position: "relative", flexDirection: "column" }}>
+      <Svg width={width} height={zoneH} viewBox={`0 0 ${width} ${zoneH}`}>
+        <Rect x={0} y={0} width={width} height={zoneH} fill="#fafafa" stroke="#ddd" strokeWidth={0.75} />
 
         {heatMap &&
           heatMap.cells.map((c, i) => (
             <Rect
               key={i}
               x={c.xPct * width}
-              y={c.yPct * height}
+              y={c.yPct * zoneH}
               width={c.wPct * width + 0.5}
-              height={c.hPct * height + 0.5}
+              height={c.hPct * zoneH + 0.5}
               fill={c.color}
               opacity={c.opacity}
             />
           ))}
 
-        <ZoneOutlineRects outline={heatMap ?? ZONE_OUTLINE} width={width} height={height} />
+        <ZoneOutlineRects outline={heatMap ?? ZONE_OUTLINE} width={width} height={zoneH} />
 
         {points &&
           points.map((p, i) => {
             const { xPct, yPct } = plateToPct(p.x, p.z);
             return (
-              <Marker key={i} cx={xPct * width} cy={yPct * height} shape={pitchCallShape(p.pitchCall)} color={pitchTypeColor(p.pitchType)} />
+              <Marker key={i} cx={xPct * width} cy={yPct * zoneH} shape={pitchCallShape(p.pitchCall)} color={pitchTypeColor(p.pitchType)} />
             );
           })}
       </Svg>
+
+      {showPlate && <PlateDiagram width={width} height={plateStripH} battingSide={battingSide} />}
 
       {numbered &&
         points &&
@@ -107,7 +184,7 @@ export function ZoneBox({
               style={{
                 position: "absolute",
                 left: xPct * width + MARKER_R + 1,
-                top: yPct * height - MARKER_R - 1,
+                top: yPct * zoneH - MARKER_R - 1,
                 fontSize: 5.5,
                 color: "#1a1a1a",
               }}

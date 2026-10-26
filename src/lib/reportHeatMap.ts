@@ -61,6 +61,15 @@ export function plateToPct(x: number, z: number): { xPct: number; yPct: number }
   return { xPct: toXPct(x), yPct: toYPct(z) };
 }
 
+/**
+ * The real height:width ratio of this box's own coordinate domain — a
+ * ZoneBox rendered at any other aspect non-uniformly scales the zone/shadow
+ * outline and every plotted pitch, which is what made every report's boxes
+ * look "fat"/squashed (they were drawn close to square). Every report
+ * should size its ZoneBoxes with this, not a separately-guessed constant.
+ */
+export const BOX_ASPECT = (Z_DOMAIN[1] - Z_DOMAIN[0]) / (X_DOMAIN[1] - X_DOMAIN[0]);
+
 export interface HeatMapCell {
   xPct: number;
   yPct: number;

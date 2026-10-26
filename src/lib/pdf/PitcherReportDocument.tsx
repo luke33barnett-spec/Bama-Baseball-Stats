@@ -1,6 +1,6 @@
 import { Document, Page, View, Text } from "@react-pdf/renderer";
 import { PitcherReportData, ReportPoint } from "@/lib/gameReports";
-import { computeLocationHeatMap } from "@/lib/reportHeatMap";
+import { computeLocationHeatMap, BOX_ASPECT } from "@/lib/reportHeatMap";
 import { ReportHeader } from "@/lib/pdf/ReportHeader";
 import { StatLineTable } from "@/lib/pdf/StatLineTable";
 import { PitchTypeTable, TableSizing, DEFAULT_TABLE_SIZING } from "@/lib/pdf/PitchTypeTable";
@@ -20,7 +20,6 @@ const PAGE_HEIGHT = 612;
 const PAGE_PADDING = 22;
 const AVAILABLE_WIDTH = PAGE_WIDTH - PAGE_PADDING * 2;
 const AVAILABLE_HEIGHT = PAGE_HEIGHT - PAGE_PADDING * 2;
-const BOX_ASPECT = 1.15; // every zone box's height:width ratio throughout this report
 
 // Pitch-type table (page 1) — font size and column widths bumped by a fixed,
 // modest amount (not dynamic: "Curveball", the longest pitch-type name, is

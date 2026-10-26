@@ -8,6 +8,7 @@ import { SprayChart } from "@/lib/pdf/SprayChart";
 import { fmtNum, fmtPct } from "@/lib/pdf/reportFormat";
 import { BORDER, MUTED } from "@/lib/pdf/reportStyles";
 import { computeFillBoxWidth, computeFillLayout } from "@/lib/pdf/boxSizing";
+import { BOX_ASPECT } from "@/lib/reportHeatMap";
 
 // Landscape LETTER minus its own padding (kept in sync with the <Page>
 // style below) — both the top summary-box row and the per-PA grid below
@@ -20,7 +21,6 @@ const PAGE_PADDING = 22;
 const AVAILABLE_WIDTH = PAGE_WIDTH - PAGE_PADDING * 2;
 const AVAILABLE_HEIGHT = PAGE_HEIGHT - PAGE_PADDING * 2;
 const OLD_BOX_W = 95;
-const BOX_ASPECT = 110 / 95; // old portrait box's height:width ratio, kept for every zone box here
 
 const TOP_BOX_GAP = 10;
 const TOP_BOX_COUNT = 5; // Swings RHP/LHP, Whiffs RHP/LHP, Spray — always exactly these five
@@ -104,7 +104,13 @@ export function HitterReportDocument({ data }: { data: HitterReportData }) {
           ].map(([label, pts]) => (
             <View key={label as string} style={{ alignItems: "center" }}>
               <Text style={{ fontSize: 7, fontWeight: 700, marginBottom: 2 }}>{label as string}</Text>
-              <ZoneBox width={TOP_BOX_W} height={TOP_BOX_H} points={pts as HitterReportData["swingsByHand"]["L"]} />
+              <ZoneBox
+                width={TOP_BOX_W}
+                height={TOP_BOX_H}
+                points={pts as HitterReportData["swingsByHand"]["L"]}
+                showPlate
+                battingSide={data.battingSide}
+              />
             </View>
           ))}
           <View style={{ alignItems: "center" }}>
@@ -135,7 +141,14 @@ export function HitterReportDocument({ data }: { data: HitterReportData }) {
                         <Text style={{ fontSize: 6.5, color: MUTED, textAlign: "center", marginBottom: 2 }}>
                           {pa.opponentName ?? "Unknown"} {pa.opponentHand ? `(${pa.opponentHand}HP)` : ""}
                         </Text>
-                        <ZoneBox width={paBoxW - 6} height={paBoxH - 6} points={pa.pitches} numbered />
+                        <ZoneBox
+                          width={paBoxW - 6}
+                          height={paBoxH - 6}
+                          points={pa.pitches}
+                          numbered
+                          showPlate
+                          battingSide={data.battingSide}
+                        />
                       </>
                     ) : (
                       <Text style={{ fontSize: 7, fontWeight: 700, textAlign: "center", marginTop: (paBoxH - 6) / 2 - 6 }}>Did Not Occur</Text>

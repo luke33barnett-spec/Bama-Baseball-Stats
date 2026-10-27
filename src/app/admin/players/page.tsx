@@ -6,6 +6,7 @@ import BatchCsvUploadForm from "@/components/BatchCsvUploadForm";
 import ImportRosterButton from "@/components/ImportRosterButton";
 import RosterCleanupPanel from "@/components/RosterCleanupPanel";
 import DeleteUploadButton from "@/components/DeleteUploadButton";
+import DeleteAllUploadsButton from "@/components/DeleteAllUploadsButton";
 import SortablePlayersTable from "@/components/SortablePlayersTable";
 import { ROSTER_2026 } from "@/lib/roster2026";
 
@@ -142,6 +143,9 @@ export default async function PlayersPage() {
               )}
             </tbody>
           </table>
+        </div>
+        <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--border)" }}>
+          <DeleteAllUploadsButton />
         </div>
       </div>
     </div>

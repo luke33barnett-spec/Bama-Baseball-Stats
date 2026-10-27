@@ -90,6 +90,31 @@ export async function deleteImportBatch(batchId: string) {
 }
 
 /**
+ * Wipes every uploaded CSV/PDF's data in one shot: all ImportBatch rows,
+ * and via cascade every pitch event, pitch-type session, fall stat entry,
+ * exit-velo/bat-tracking row, and Post Game Report PDF that came from one.
+ * Player roster records and logins are untouched — a Player isn't owned by
+ * ImportBatch, so this only clears the stats/reports a fresh re-upload
+ * would recreate, not the accounts coaches and players sign in with.
+ *
+ * Gated behind a second password (DELETE_ALL_PASSWORD, separate from the
+ * admin login) on top of requireAdmin — being logged into the admin panel
+ * alone isn't enough to trigger something this destructive and irreversible
+ * from a single click.
+ */
+export async function deleteAllImportBatches(password: string): Promise<{ deletedCount: number }> {
+  await requireAdmin();
+
+  if (!process.env.DELETE_ALL_PASSWORD || password !== process.env.DELETE_ALL_PASSWORD) {
+    throw new Error("Incorrect password");
+  }
+
+  const { count } = await prisma.importBatch.deleteMany({});
+  revalidatePath("/admin/players");
+  return { deletedCount: count };
+}
+
+/**
  * Loads ROSTER_2026, matching each entry to an existing player by exact
  * first+last name. Matching by name rather than jersey number is
  * deliberate: jersey numbers get reassigned between roster updates (a new

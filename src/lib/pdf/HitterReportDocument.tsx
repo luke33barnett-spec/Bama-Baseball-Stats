@@ -72,7 +72,18 @@ function computeSharedBoxWidth(paRows: number): number {
 
 export function HitterReportDocument({ data }: { data: HitterReportData }) {
   const s = data.statLine;
-  const pitchTypes = [...new Set([...data.swingsByHand.L, ...data.swingsByHand.R, ...data.whiffsByHand.L, ...data.whiffsByHand.R].map((p) => p.pitchType).filter((t): t is string => !!t))].sort();
+  // Every pitch type that appears ANYWHERE on this page, not just the ones
+  // swung at — a pitch type seen only on taken balls/called strikes (never
+  // swung at) still gets plotted as a marker in its PA box below, so the
+  // legend has to be built from the PA sequences (every located pitch) too,
+  // or that marker's color has no matching key entry at all.
+  const pitchTypes = [
+    ...new Set(
+      [...data.swingsByHand.L, ...data.swingsByHand.R, ...data.whiffsByHand.L, ...data.whiffsByHand.R, ...data.paSequences.flatMap((pa) => pa.pitches)]
+        .map((p) => p.pitchType)
+        .filter((t): t is string => !!t)
+    ),
+  ].sort();
 
   const paRowCount = Math.max(1, Math.ceil(data.paSequences.length / PA_PER_ROW));
   const BOX_W = computeSharedBoxWidth(paRowCount);

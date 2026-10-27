@@ -171,11 +171,11 @@ function HandPair({ label, byHand }: { label: string; byHand: ByHand }) {
       <View style={{ flexDirection: "row", gap: HAND_GAP }}>
         <View style={{ alignItems: "center" }}>
           <Text style={{ fontSize: 6, color: MUTED }}>vs RHH</Text>
-          <PitchLocationBox width={DOT_BOX} height={DOT_BOX * PITCH_BOX_ASPECT} points={byHand.R} markerR={PITCHER_MARKER_R} />
+          <PitchLocationBox width={DOT_BOX} height={DOT_BOX * PITCH_BOX_ASPECT} points={byHand.R} markerR={PITCHER_MARKER_R} uniformMarkerSize />
         </View>
         <View style={{ alignItems: "center" }}>
           <Text style={{ fontSize: 6, color: MUTED }}>vs LHH</Text>
-          <PitchLocationBox width={DOT_BOX} height={DOT_BOX * PITCH_BOX_ASPECT} points={byHand.L} markerR={PITCHER_MARKER_R} />
+          <PitchLocationBox width={DOT_BOX} height={DOT_BOX * PITCH_BOX_ASPECT} points={byHand.L} markerR={PITCHER_MARKER_R} uniformMarkerSize />
         </View>
       </View>
     </View>

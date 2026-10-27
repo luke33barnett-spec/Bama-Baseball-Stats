@@ -158,23 +158,27 @@ function PitchEnvironment({ width, height }: { width: number; height: number }) 
   );
 }
 
+// Default marker radius, tuned against the hitter report's box sizes
+// (roughly 95-150pt wide). The pitcher report's boxes run smaller — a
+// fixed-point marker that looks right in a hitter box reads oversized in an
+// ~86pt Whiffs & Damage box or a many-pitch-type location box — so
+// PitcherReportDocument passes a smaller explicit `markerR`/`numberFontSize`
+// instead of using this default; see PITCHER_MARKER_R there.
 export const MARKER_R = 5.2; // ~2x the original 2.6 — closer to a baseball's real diameter relative to the zone width
 
-/** One pitch marker — same shapes for both reports, since both use the same PitchCall legend. */
-export function Marker({ cx, cy, shape, color }: { cx: number; cy: number; shape: PitchCallShape; color: string }) {
+/** One pitch marker — same shapes for both reports, since both use the same PitchCall legend. `r` defaults to MARKER_R; callers with smaller boxes (the pitcher report) pass a smaller one. */
+export function Marker({ cx, cy, shape, color, r = MARKER_R }: { cx: number; cy: number; shape: PitchCallShape; color: string; r?: number }) {
   const stroke = "#1a1a1a";
   const strokeWidth = 0.4;
   switch (shape) {
     case "circle":
-      return <Circle cx={cx} cy={cy} r={MARKER_R} fill={color} stroke={stroke} strokeWidth={strokeWidth} />;
+      return <Circle cx={cx} cy={cy} r={r} fill={color} stroke={stroke} strokeWidth={strokeWidth} />;
     case "square":
-      return (
-        <Rect x={cx - MARKER_R} y={cy - MARKER_R} width={MARKER_R * 2} height={MARKER_R * 2} fill={color} stroke={stroke} strokeWidth={strokeWidth} />
-      );
+      return <Rect x={cx - r} y={cy - r} width={r * 2} height={r * 2} fill={color} stroke={stroke} strokeWidth={strokeWidth} />;
     case "diamond":
       return (
         <Polygon
-          points={`${cx},${cy - MARKER_R} ${cx + MARKER_R},${cy} ${cx},${cy + MARKER_R} ${cx - MARKER_R},${cy}`}
+          points={`${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`}
           fill={color}
           stroke={stroke}
           strokeWidth={strokeWidth}
@@ -182,21 +186,11 @@ export function Marker({ cx, cy, shape, color }: { cx: number; cy: number; shape
       );
     case "triangle":
       return (
-        <Polygon
-          points={`${cx},${cy - MARKER_R} ${cx + MARKER_R},${cy + MARKER_R - 0.5} ${cx - MARKER_R},${cy + MARKER_R - 0.5}`}
-          fill={color}
-          stroke={stroke}
-          strokeWidth={strokeWidth}
-        />
+        <Polygon points={`${cx},${cy - r} ${cx + r},${cy + r - 0.5} ${cx - r},${cy + r - 0.5}`} fill={color} stroke={stroke} strokeWidth={strokeWidth} />
       );
     case "invertedTriangle":
       return (
-        <Polygon
-          points={`${cx - MARKER_R},${cy - MARKER_R + 0.5} ${cx + MARKER_R},${cy - MARKER_R + 0.5} ${cx},${cy + MARKER_R}`}
-          fill={color}
-          stroke={stroke}
-          strokeWidth={strokeWidth}
-        />
+        <Polygon points={`${cx - r},${cy - r + 0.5} ${cx + r},${cy - r + 0.5} ${cx},${cy + r}`} fill={color} stroke={stroke} strokeWidth={strokeWidth} />
       );
   }
 }
@@ -315,14 +309,18 @@ export function computePitchDensity(points: { x: number; z: number }[]): PitchDe
  * PITCH_BOX_ASPECT).
  */
 /** A marker's clamped center — a real outlier pitch (e.g. a dirt-level pitch with a negative or near-zero height) still gets its full marker and number drawn fully inside the box, at its edge, rather than past the Svg's own bounds where the shape is clipped away and only the absolutely-positioned number survives floating outside it. */
-function clampedCenter(p: ReportPoint, width: number, height: number): { cx: number; cy: number } {
+function clampedCenter(p: ReportPoint, width: number, height: number, r: number): { cx: number; cy: number } {
   return {
-    cx: clamp(toPxX(p.x, width), MARKER_R, width - MARKER_R),
-    cy: clamp(toPxY(p.z, height), MARKER_R, height - MARKER_R),
+    cx: clamp(toPxX(p.x, width), r, width - r),
+    cy: clamp(toPxY(p.z, height), r, height - r),
   };
 }
 
-const NUMBER_FONT_SIZE = 8;
+// Ratio tuned against the hitter report's defaults (8pt numbers at a 5.2pt
+// marker radius) — PitchLocationBox derives numberFontSize from whatever
+// markerR a caller passes, so the two always stay proportional.
+const NUMBER_FONT_RATIO = 8 / MARKER_R;
+
 // Faux outline: react-pdf's plain (non-SVG) Text has no stroke property, so
 // a dark copy of the number is drawn at several small offsets underneath a
 // white copy on top — the same trick CSS used before text-stroke existed.
@@ -337,10 +335,10 @@ const NUMBER_OUTLINE_OFFSETS: [number, number][] = [
   [0, 0.6],
 ];
 
-function MarkerNumber({ cx, cy, n }: { cx: number; cy: number; n: number }) {
-  const left = cx - MARKER_R;
-  const top = cy - NUMBER_FONT_SIZE / 2 - 0.5;
-  const base = { position: "absolute" as const, width: MARKER_R * 2, fontSize: NUMBER_FONT_SIZE, fontWeight: 700 as const, textAlign: "center" as const };
+function MarkerNumber({ cx, cy, n, r, fontSize }: { cx: number; cy: number; n: number; r: number; fontSize: number }) {
+  const left = cx - r;
+  const top = cy - fontSize / 2 - 0.5;
+  const base = { position: "absolute" as const, width: r * 2, fontSize, fontWeight: 700 as const, textAlign: "center" as const };
   return (
     <>
       {NUMBER_OUTLINE_OFFSETS.map(([dx, dy], i) => (
@@ -359,13 +357,18 @@ export function PitchLocationBox({
   heatMap,
   points,
   numbered = false,
+  markerR = MARKER_R,
 }: {
   width: number;
   height: number;
   heatMap?: PitchDensityCell[];
   points?: ReportPoint[];
   numbered?: boolean;
+  /** Override the default marker radius — smaller for the pitcher report's generally-smaller boxes. Sequence-number font size scales with it automatically. */
+  markerR?: number;
 }) {
+  const numberFontSize = markerR * NUMBER_FONT_RATIO;
+
   return (
     <View style={{ width, height, position: "relative" }}>
       <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
@@ -388,16 +391,16 @@ export function PitchLocationBox({
 
         {points &&
           points.map((p, i) => {
-            const { cx, cy } = clampedCenter(p, width, height);
-            return <Marker key={i} cx={cx} cy={cy} shape={pitchCallShape(p.pitchCall)} color={pitchTypeColor(p.pitchType)} />;
+            const { cx, cy } = clampedCenter(p, width, height, markerR);
+            return <Marker key={i} cx={cx} cy={cy} shape={pitchCallShape(p.pitchCall)} color={pitchTypeColor(p.pitchType)} r={markerR} />;
           })}
       </Svg>
 
       {numbered &&
         points &&
         points.map((p, i) => {
-          const { cx, cy } = clampedCenter(p, width, height);
-          return <MarkerNumber key={i} cx={cx} cy={cy} n={i + 1} />;
+          const { cx, cy } = clampedCenter(p, width, height, markerR);
+          return <MarkerNumber key={i} cx={cx} cy={cy} n={i + 1} r={markerR} fontSize={numberFontSize} />;
         })}
     </View>
   );

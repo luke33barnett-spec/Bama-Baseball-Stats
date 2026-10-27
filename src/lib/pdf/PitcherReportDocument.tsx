@@ -20,6 +20,11 @@ const PAGE_PADDING = 22;
 const AVAILABLE_WIDTH = PAGE_WIDTH - PAGE_PADDING * 2;
 const AVAILABLE_HEIGHT = PAGE_HEIGHT - PAGE_PADDING * 2;
 
+// Smaller than PitchLocationBox's own default (tuned for the hitter
+// report's bigger boxes) — this report's Whiffs & Damage dot pairs run
+// notably smaller, and the same marker size read oversized there.
+const PITCHER_MARKER_R = 4.0;
+
 // Pitch-type table (page 1) — font size and column widths bumped by a fixed,
 // modest amount (not dynamic: "Curveball", the longest pitch-type name, is
 // what actually caps how big the label column's text can get before
@@ -162,11 +167,11 @@ function HandPair({ label, byHand }: { label: string; byHand: ByHand }) {
       <View style={{ flexDirection: "row", gap: HAND_GAP }}>
         <View style={{ alignItems: "center" }}>
           <Text style={{ fontSize: 6, color: MUTED }}>vs RHH</Text>
-          <PitchLocationBox width={DOT_BOX} height={DOT_BOX * PITCH_BOX_ASPECT} points={byHand.R} />
+          <PitchLocationBox width={DOT_BOX} height={DOT_BOX * PITCH_BOX_ASPECT} points={byHand.R} markerR={PITCHER_MARKER_R} />
         </View>
         <View style={{ alignItems: "center" }}>
           <Text style={{ fontSize: 6, color: MUTED }}>vs LHH</Text>
-          <PitchLocationBox width={DOT_BOX} height={DOT_BOX * PITCH_BOX_ASPECT} points={byHand.L} />
+          <PitchLocationBox width={DOT_BOX} height={DOT_BOX * PITCH_BOX_ASPECT} points={byHand.L} markerR={PITCHER_MARKER_R} />
         </View>
       </View>
     </View>

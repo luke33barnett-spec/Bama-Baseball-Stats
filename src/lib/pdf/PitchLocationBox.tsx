@@ -166,10 +166,39 @@ function PitchEnvironment({ width, height }: { width: number; height: number }) 
 // instead of using this default; see PITCHER_MARKER_R there.
 export const MARKER_R = 5.2; // ~2x the original 2.6 — closer to a baseball's real diameter relative to the zone width
 
-/** One pitch marker — same shapes for both reports, since both use the same PitchCall legend. `r` defaults to MARKER_R; callers with smaller boxes (the pitcher report) pass a smaller one. */
-export function Marker({ cx, cy, shape, color, r = MARKER_R }: { cx: number; cy: number; shape: PitchCallShape; color: string; r?: number }) {
+// Every shape used a flat `baseR` (the circle's own radius) for its own
+// bounding dimension, which isn't equal visual weight across shapes: a
+// square filling that same box reads blockier than the circle it's next
+// to, while a diamond or triangle inscribed in it covers noticeably less
+// area and crowds the sequence number. These are per-shape multipliers on
+// baseR, tuned (not derived from exact area-equality — a square and a
+// diamond read "equally sized" next to a circle at slightly different
+// areas than literal equality) against a real printed report. Circle stays
+// the 1.0x baseline everything else is defined relative to.
+const SQUARE_HALF_SIDE_FACTOR = 0.82; // half-side = 0.82*baseR -> full side = 1.64*baseR = 0.82 * the circle's diameter
+const DIAMOND_FACTOR = 1.15;
+const TRIANGLE_FACTOR = 1.18;
+
+/** Each shape's own effective radius for a given circle-equivalent baseR — the single source of truth Marker, MarkerNumber, and clamping all read from, so a shape's drawn size, its number's position, and how close it can sit to the box edge always agree. */
+function shapeSize(shape: PitchCallShape, baseR: number): number {
+  switch (shape) {
+    case "circle":
+      return baseR;
+    case "square":
+      return baseR * SQUARE_HALF_SIDE_FACTOR;
+    case "diamond":
+      return baseR * DIAMOND_FACTOR;
+    case "triangle":
+    case "invertedTriangle":
+      return baseR * TRIANGLE_FACTOR;
+  }
+}
+
+/** One pitch marker — same shapes for both reports, since both use the same PitchCall legend. `baseR` defaults to MARKER_R; callers with smaller boxes (the pitcher report) pass a smaller one, and each shape scales off it via shapeSize. */
+export function Marker({ cx, cy, shape, color, baseR = MARKER_R }: { cx: number; cy: number; shape: PitchCallShape; color: string; baseR?: number }) {
   const stroke = "#1a1a1a";
   const strokeWidth = 0.4;
+  const r = shapeSize(shape, baseR);
   switch (shape) {
     case "circle":
       return <Circle cx={cx} cy={cy} r={r} fill={color} stroke={stroke} strokeWidth={strokeWidth} />;
@@ -308,8 +337,9 @@ export function computePitchDensity(points: { x: number; z: number }[]): PitchDe
  * everything. Always size this at PITCH_BOX_ASPECT (height = width *
  * PITCH_BOX_ASPECT).
  */
-/** A marker's clamped center — a real outlier pitch (e.g. a dirt-level pitch with a negative or near-zero height) still gets its full marker and number drawn fully inside the box, at its edge, rather than past the Svg's own bounds where the shape is clipped away and only the absolutely-positioned number survives floating outside it. */
-function clampedCenter(p: ReportPoint, width: number, height: number, r: number): { cx: number; cy: number } {
+/** A marker's clamped center — a real outlier pitch (e.g. a dirt-level pitch with a negative or near-zero height) still gets its full marker and number drawn fully inside the box, at its edge, rather than past the Svg's own bounds where the shape is clipped away and only the absolutely-positioned number survives floating outside it. Clamped using that specific shape's own size, now that shapes aren't all the same size. */
+function clampedCenter(p: ReportPoint, width: number, height: number, baseR: number, shape: PitchCallShape): { cx: number; cy: number } {
+  const r = shapeSize(shape, baseR);
   return {
     cx: clamp(toPxX(p.x, width), r, width - r),
     cy: clamp(toPxY(p.z, height), r, height - r),
@@ -335,9 +365,27 @@ const NUMBER_OUTLINE_OFFSETS: [number, number][] = [
   [0, 0.6],
 ];
 
-function MarkerNumber({ cx, cy, n, r, fontSize }: { cx: number; cy: number; n: number; r: number; fontSize: number }) {
+/**
+ * A triangle's vertices (see Marker) aren't symmetric around cy the way
+ * every other shape's are, so centering text on cy pushes it toward the
+ * pointed tip instead of the wide base. A triangle's centroid sits 1/3 of
+ * the way from its base to its apex — averaging the three vertices' y
+ * values (apex at cy-r, both base corners at ~cy+r for the upward
+ * "Strike Call" triangle) works out to cy + (r-1)/3, i.e. shifted down
+ * toward the base; the downward "BIP" triangle is the mirror image, shifted
+ * up by the same amount. Every other shape centers on cy as before.
+ */
+function numberCenterY(cy: number, r: number, shape: PitchCallShape): number {
+  const centroidShift = (r - 1) / 3;
+  if (shape === "triangle") return cy + centroidShift;
+  if (shape === "invertedTriangle") return cy - centroidShift;
+  return cy;
+}
+
+function MarkerNumber({ cx, cy, n, baseR, shape, fontSize }: { cx: number; cy: number; n: number; baseR: number; shape: PitchCallShape; fontSize: number }) {
+  const r = shapeSize(shape, baseR);
   const left = cx - r;
-  const top = cy - fontSize / 2 - 0.5;
+  const top = numberCenterY(cy, r, shape) - fontSize / 2 - 0.5;
   const base = { position: "absolute" as const, width: r * 2, fontSize, fontWeight: 700 as const, textAlign: "center" as const };
   return (
     <>
@@ -391,16 +439,18 @@ export function PitchLocationBox({
 
         {points &&
           points.map((p, i) => {
-            const { cx, cy } = clampedCenter(p, width, height, markerR);
-            return <Marker key={i} cx={cx} cy={cy} shape={pitchCallShape(p.pitchCall)} color={pitchTypeColor(p.pitchType)} r={markerR} />;
+            const shape = pitchCallShape(p.pitchCall);
+            const { cx, cy } = clampedCenter(p, width, height, markerR, shape);
+            return <Marker key={i} cx={cx} cy={cy} shape={shape} color={pitchTypeColor(p.pitchType)} baseR={markerR} />;
           })}
       </Svg>
 
       {numbered &&
         points &&
         points.map((p, i) => {
-          const { cx, cy } = clampedCenter(p, width, height, markerR);
-          return <MarkerNumber key={i} cx={cx} cy={cy} n={i + 1} r={markerR} fontSize={numberFontSize} />;
+          const shape = pitchCallShape(p.pitchCall);
+          const { cx, cy } = clampedCenter(p, width, height, markerR, shape);
+          return <MarkerNumber key={i} cx={cx} cy={cy} n={i + 1} baseR={markerR} shape={shape} fontSize={numberFontSize} />;
         })}
     </View>
   );

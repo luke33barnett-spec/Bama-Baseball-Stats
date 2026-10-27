@@ -20,10 +20,14 @@ const PAGE_PADDING = 22;
 const AVAILABLE_WIDTH = PAGE_WIDTH - PAGE_PADDING * 2;
 const AVAILABLE_HEIGHT = PAGE_HEIGHT - PAGE_PADDING * 2;
 
-// Smaller than PitchLocationBox's own default (tuned for the hitter
-// report's bigger boxes) — this report's Whiffs & Damage dot pairs run
-// notably smaller, and the same marker size read oversized there.
-const PITCHER_MARKER_R = 4.0;
+// ~48% of PitchLocationBox's own default (hitter report, MARKER_R=5.2) —
+// these Whiffs & Damage boxes are small and the Season columns hold a
+// whole season's worth of pitches with no sequence numbers to space them
+// out, so even the first, more modest reduction here still overlapped
+// heavily. Each shape's own size is still derived from this the same way
+// (shapeSize's multipliers), so circles/squares/diamonds/triangles stay
+// proportioned the same as the hitter report, just smaller throughout.
+const PITCHER_MARKER_R = 2.5;
 
 // Pitch-type table (page 1) — font size and column widths bumped by a fixed,
 // modest amount (not dynamic: "Curveball", the longest pitch-type name, is

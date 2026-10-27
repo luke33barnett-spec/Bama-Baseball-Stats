@@ -24,15 +24,29 @@ const OUTER_ZONE_LINE = "#222222";
 const INNER_ZONE_LINE = "#666666";
 const PLATE_LINE = "#555555";
 const BOX_LINE = "#666666";
+const GRID_LINE = "#555555";
 
+// Trackman's PlateLocSide/RelSide axis is positive toward third base,
+// negative toward first base (catcher's-eye view, the same view this box
+// draws) — confirmed directly against this team's real CSVs, not assumed:
+// right-handed pitchers' RelSide averaged +1.38ft (n=441) and left-handers'
+// averaged -2.02ft (n=49), and a RHP's release point is physically on the
+// third-base side of that shared view. So increasing xFt moves *left* on
+// the page, not right — toPxX is inverted relative to what you'd guess from
+// the raw sign alone.
 function toPxX(xFt: number, width: number): number {
-  return ((xFt - X_MIN) / (X_MAX - X_MIN)) * width;
+  return ((X_MAX - xFt) / (X_MAX - X_MIN)) * width;
 }
 function toPxY(zFt: number, height: number): number {
   return (1 - (zFt - Y_MIN) / (Y_MAX - Y_MIN)) * height;
 }
 function pt(xFt: number, zFt: number, width: number, height: number): string {
   return `${toPxX(xFt, width)},${toPxY(zFt, height)}`;
+}
+
+/** Keeps a marker (and its number) fully inside the box even for a genuine outlier pitch, instead of letting it clip at the SVG's own edge and vanish while its absolutely-positioned number label survives outside the Svg. Rendering-only — never applied to any stat calculation. */
+function clamp(v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v));
 }
 
 const OUTER_ZONE = { xRange: [-0.83, 0.83] as [number, number], yRange: [1.5, 3.5] as [number, number] };
@@ -80,11 +94,16 @@ function ZoneRect({
   stroke: string;
   strokeWidth: number;
 }) {
-  const x0 = toPxX(zone.xRange[0], width);
-  const x1 = toPxX(zone.xRange[1], width);
-  const y0 = toPxY(zone.yRange[1], height); // top edge — the higher feet value maps to the smaller svg y
-  const y1 = toPxY(zone.yRange[0], height); // bottom edge
-  return <Rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill="none" stroke={stroke} strokeWidth={strokeWidth} />;
+  // min/max rather than assuming which edge maps to the smaller pixel value
+  // — toPxX runs right-to-left (inverted), toPxY top-to-bottom, and a Rect's
+  // width/height can't be negative.
+  const xA = toPxX(zone.xRange[0], width);
+  const xB = toPxX(zone.xRange[1], width);
+  const yA = toPxY(zone.yRange[0], height);
+  const yB = toPxY(zone.yRange[1], height);
+  const x0 = Math.min(xA, xB);
+  const y0 = Math.min(yA, yB);
+  return <Rect x={x0} y={y0} width={Math.abs(xB - xA)} height={Math.abs(yB - yA)} fill="none" stroke={stroke} strokeWidth={strokeWidth} />;
 }
 
 function HomePlate({ width, height }: { width: number; height: number }) {
@@ -102,11 +121,35 @@ function BatterBox({ side, width, height }: { side: "L" | "R"; width: number; he
   );
 }
 
+/** 2 vertical + 2 horizontal dashed lines at the outer zone's own thirds, spanning its full width/height (one outer edge to the opposite one) — dividing the rulebook zone into a 3x3 grid, same as the reference page. */
+function ZoneGrid({ width, height }: { width: number; height: number }) {
+  const [xMin, xMax] = OUTER_ZONE.xRange;
+  const [yMin, yMax] = OUTER_ZONE.yRange;
+  const xThirds = [xMin + (xMax - xMin) / 3, xMin + ((xMax - xMin) * 2) / 3];
+  const yThirds = [yMin + (yMax - yMin) / 3, yMin + ((yMax - yMin) * 2) / 3];
+  const left = toPxX(xMax, width); // outer zone's left/right pixel edges (xMax maps left under the inverted axis)
+  const right = toPxX(xMin, width);
+  const top = toPxY(yMax, height);
+  const bottom = toPxY(yMin, height);
+
+  return (
+    <>
+      {xThirds.map((x) => (
+        <Polyline key={`v${x}`} points={`${toPxX(x, width)},${top} ${toPxX(x, width)},${bottom}`} stroke={GRID_LINE} strokeWidth={0.6} strokeDasharray="3,2" />
+      ))}
+      {yThirds.map((y) => (
+        <Polyline key={`h${y}`} points={`${left},${toPxY(y, height)} ${right},${toPxY(y, height)}`} stroke={GRID_LINE} strokeWidth={0.6} strokeDasharray="3,2" />
+      ))}
+    </>
+  );
+}
+
 /** The strike zone, home plate, and both batter's boxes — drawn on top of a heat map (if any) so they stay crisp over the color underneath, and always in the same fixed spot regardless of what's plotted. */
 function PitchEnvironment({ width, height }: { width: number; height: number }) {
   return (
     <>
       <ZoneRect zone={OUTER_ZONE} width={width} height={height} stroke={OUTER_ZONE_LINE} strokeWidth={1.1} />
+      <ZoneGrid width={width} height={height} />
       <ZoneRect zone={INNER_ZONE} width={width} height={height} stroke={INNER_ZONE_LINE} strokeWidth={0.8} />
       <BatterBox side="L" width={width} height={height} />
       <BatterBox side="R" width={width} height={height} />
@@ -115,7 +158,7 @@ function PitchEnvironment({ width, height }: { width: number; height: number }) 
   );
 }
 
-export const MARKER_R = 2.6;
+export const MARKER_R = 5.2; // ~2x the original 2.6 — closer to a baseball's real diameter relative to the zone width
 
 /** One pitch marker — same shapes for both reports, since both use the same PitchCall legend. */
 export function Marker({ cx, cy, shape, color }: { cx: number; cy: number; shape: PitchCallShape; color: string }) {
@@ -216,9 +259,13 @@ export function computePitchDensity(points: { x: number; z: number }[]): PitchDe
 
   for (let gy = 0; gy < GRID_H; gy++) {
     for (let gx = 0; gx < GRID_W; gx++) {
-      const xPctCenter = (gx + 0.5) / GRID_W;
-      const yPctCenter = (gy + 0.5) / GRID_H;
-      const x = X_MIN + xPctCenter * (X_MAX - X_MIN);
+      const xPctCenter = (gx + 0.5) / GRID_W; // 0..1 left-to-right in RENDER space
+      const yPctCenter = (gy + 0.5) / GRID_H; // 0..1 top-to-bottom in RENDER space
+      // Inverse of toPxX/toPxY's own mapping, so a cell's sampled density
+      // lines up with wherever that render position's actual feet
+      // coordinate is — otherwise the heat map would stay mirrored relative
+      // to the zone/plate/markers it's drawn under.
+      const x = X_MAX - xPctCenter * (X_MAX - X_MIN);
       const z = Y_MIN + (1 - yPctCenter) * (Y_MAX - Y_MIN);
 
       let density = 0;
@@ -267,6 +314,45 @@ export function computePitchDensity(points: { x: number; z: number }[]): PitchDe
  * everything. Always size this at PITCH_BOX_ASPECT (height = width *
  * PITCH_BOX_ASPECT).
  */
+/** A marker's clamped center — a real outlier pitch (e.g. a dirt-level pitch with a negative or near-zero height) still gets its full marker and number drawn fully inside the box, at its edge, rather than past the Svg's own bounds where the shape is clipped away and only the absolutely-positioned number survives floating outside it. */
+function clampedCenter(p: ReportPoint, width: number, height: number): { cx: number; cy: number } {
+  return {
+    cx: clamp(toPxX(p.x, width), MARKER_R, width - MARKER_R),
+    cy: clamp(toPxY(p.z, height), MARKER_R, height - MARKER_R),
+  };
+}
+
+const NUMBER_FONT_SIZE = 8;
+// Faux outline: react-pdf's plain (non-SVG) Text has no stroke property, so
+// a dark copy of the number is drawn at several small offsets underneath a
+// white copy on top — the same trick CSS used before text-stroke existed.
+const NUMBER_OUTLINE_OFFSETS: [number, number][] = [
+  [-0.6, -0.6],
+  [0.6, -0.6],
+  [-0.6, 0.6],
+  [0.6, 0.6],
+  [-0.6, 0],
+  [0.6, 0],
+  [0, -0.6],
+  [0, 0.6],
+];
+
+function MarkerNumber({ cx, cy, n }: { cx: number; cy: number; n: number }) {
+  const left = cx - MARKER_R;
+  const top = cy - NUMBER_FONT_SIZE / 2 - 0.5;
+  const base = { position: "absolute" as const, width: MARKER_R * 2, fontSize: NUMBER_FONT_SIZE, fontWeight: 700 as const, textAlign: "center" as const };
+  return (
+    <>
+      {NUMBER_OUTLINE_OFFSETS.map(([dx, dy], i) => (
+        <Text key={i} style={{ ...base, left: left + dx, top: top + dy, color: "#1a1a1a" }}>
+          {n}
+        </Text>
+      ))}
+      <Text style={{ ...base, left, top, color: "white" }}>{n}</Text>
+    </>
+  );
+}
+
 export function PitchLocationBox({
   width,
   height,
@@ -301,29 +387,18 @@ export function PitchLocationBox({
         <PitchEnvironment width={width} height={height} />
 
         {points &&
-          points.map((p, i) => (
-            <Marker key={i} cx={toPxX(p.x, width)} cy={toPxY(p.z, height)} shape={pitchCallShape(p.pitchCall)} color={pitchTypeColor(p.pitchType)} />
-          ))}
+          points.map((p, i) => {
+            const { cx, cy } = clampedCenter(p, width, height);
+            return <Marker key={i} cx={cx} cy={cy} shape={pitchCallShape(p.pitchCall)} color={pitchTypeColor(p.pitchType)} />;
+          })}
       </Svg>
 
       {numbered &&
         points &&
-        points.map((p, i) => (
-          <Text
-            key={i}
-            style={{
-              position: "absolute",
-              left: toPxX(p.x, width) - MARKER_R,
-              top: toPxY(p.z, height) - 2.75,
-              width: MARKER_R * 2,
-              fontSize: 5.5,
-              textAlign: "center",
-              color: "#1a1a1a",
-            }}
-          >
-            {i + 1}
-          </Text>
-        ))}
+        points.map((p, i) => {
+          const { cx, cy } = clampedCenter(p, width, height);
+          return <MarkerNumber key={i} cx={cx} cy={cy} n={i + 1} />;
+        })}
     </View>
   );
 }

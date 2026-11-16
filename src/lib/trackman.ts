@@ -145,6 +145,23 @@ export function paKey(row: { inning: number | null; topBottom: string | null; pa
   return `${row.inning ?? "?"}-${row.topBottom ?? "?"}-${row.paOfInning ?? "?"}`;
 }
 
+/**
+ * Trackman names a real batter/pitcher "Last, First" — a row whose name
+ * field doesn't look like that isn't a real plate appearance at all. Seen
+ * in practice from a hand-"cleaned" export: a title or section-header row
+ * ("FALL STATS", "ALABAMA BASEBALL") with BatterTeam/PitcherTeam still
+ * reading our own team code, which used to sail through every other check
+ * here and create a bogus player for it. Rejected at parse time, the same
+ * as any other row missing a required field below.
+ */
+function looksLikeTrackmanName(raw: string): boolean {
+  const commaIdx = raw.indexOf(",");
+  if (commaIdx <= 0) return false;
+  const last = raw.slice(0, commaIdx);
+  const first = raw.slice(commaIdx + 1);
+  return /[a-zA-Z]/.test(last) && /[a-zA-Z]/.test(first);
+}
+
 export function parseTrackmanRow(record: Record<string, string>): TrackmanRow | null {
   if (record["batterteam"] !== OUR_TEAM_CODE) return null;
 
@@ -152,7 +169,7 @@ export function parseTrackmanRow(record: Record<string, string>): TrackmanRow | 
   const batterId = record["batterid"];
   const batterName = record["batter"];
   const pitchCall = record["pitchcall"];
-  if (!date || !batterId || !batterName || !pitchCall) return null;
+  if (!date || !batterId || !batterName || !pitchCall || !looksLikeTrackmanName(batterName)) return null;
 
   const taggedType = record["taggedpitchtype"];
   const pitchType = normalizePitchType(taggedType && taggedType !== "Undefined" ? taggedType : record["autopitchtype"] || null);
@@ -394,7 +411,7 @@ export function parseTrackmanPitcherRow(record: Record<string, string>): Trackma
   const pitcherId = record["pitcherid"];
   const pitcherName = record["pitcher"];
   const pitchCall = record["pitchcall"];
-  if (!date || !pitcherId || !pitcherName || !pitchCall) return null;
+  if (!date || !pitcherId || !pitcherName || !pitchCall || !looksLikeTrackmanName(pitcherName)) return null;
 
   const taggedType = record["taggedpitchtype"];
   const pitchType = normalizePitchType(taggedType && taggedType !== "Undefined" ? taggedType : record["autopitchtype"] || null);
